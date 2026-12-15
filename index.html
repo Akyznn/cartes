@@ -86,6 +86,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
     <div class="filters"><select id="fSet" aria-label="Extension"></select><select id="fRar" aria-label="Rareté ou type"></select><select id="fSort" aria-label="Trier par"><option value="cote">Cote décroissante</option><option value="cote-asc">Cote croissante</option><option value="nom">Nom A→Z</option><option value="num">Extension et numéro</option><option value="recent">Ajout récent</option></select></div>
     <div class="stats" id="stats"></div>
   </div>
+  <div id="update" class="hide" style="display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 14px;margin-top:16px"><span style="font-size:14px">Une nouvelle version de l’app est disponible.</span><button class="pri" id="updBtn" style="height:40px">Mettre à jour</button></div>
   <div id="grid"></div>
   <p class="mute" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
 </section>
@@ -142,6 +143,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
+const APP_VERSION = '202612151507'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -197,6 +199,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
   show($('#lock'), false); show($('#app'), true);
   resolveAll();
   loadThumbs();
+  checkVersion();
 });
 $('#copyKeys').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#keysOut').value); $('#copyKeys').textContent = 'Copié ✓'; }
@@ -349,7 +352,15 @@ const rarOf = (i) => i.kind === 'carte' ? (cards[i.id]?.rarity || i.rarity || ''
 $('#fSet').addEventListener('change', (e) => { fSet = e.target.value; render(); });
 $('#fRar').addEventListener('change', (e) => { fRar = e.target.value; render(); });
 $('#fSort').addEventListener('change', (e) => { sortBy = e.target.value; render(); });
+// Safari garde la page en cache : on vérifie s'il existe une version plus récente
+async function checkVersion() {
+  try {
+    const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v;
+    if (v && v !== APP_VERSION) { show($('#update'), true); $('#updBtn').onclick = () => { location.href = location.pathname + '?v=' + v; }; }
+  } catch (e) {}
+}
 $('#refresh').addEventListener('click', async () => {
+  checkVersion();
   const b = $('#refresh');
   if (b.classList.contains('busy')) return;
   b.classList.add('busy');
