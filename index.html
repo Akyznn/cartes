@@ -243,9 +243,10 @@ const imgList = (it, size) => {
   return l;
 };
 const imgTag = (l, alt, lazy) => '<img src="' + esc(l[0]) + '" data-fb="' + esc(l.slice(1).join('|')) + '" alt="' + esc(alt) + '"' + (lazy ? ' loading="lazy"' : '') + '>';
-const value = (it) => it.kind === 'carte' ? cardValue(cards[it.id]) : (it.cardmarket?.price ?? null);
+// Scellé : cote saisie, sinon MSRP (un produit scellé ne se revend pas sous son prix public)
+const value = (it) => it.kind === 'carte' ? cardValue(cards[it.id]) : (it.cardmarket?.price ?? it.msrp?.amount ?? null);
 const qty = (it) => Math.max(1, Number(it.quantity) || 1);
-const usd = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'USD' }) : '—';
+const money = (m) => m && typeof m.amount === 'number' ? m.amount.toLocaleString('fr-FR', { style: 'currency', currency: m.currency || 'EUR' }) : '—';
 // Visuel d'un produit scellé tiré de la 1re photo chiffrée (quand il n'a pas d'image en ligne)
 const thumbs = {};
 async function loadThumb(it) {
@@ -267,8 +268,8 @@ function render() {
   const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
   const total = items.reduce((s, i) => s + (value(i) || 0) * qty(i), 0);
   const paid = items.reduce((s, i) => s + (Number(i.pricePaid) || 0) * qty(i), 0);
-  const msrp = items.reduce((s, i) => s + (i.msrp?.amount || 0) * qty(i), 0);
-  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé'], [msrp ? usd(msrp) : '—', 'MSRP du scellé']]
+  const boosters = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + (Number(i.boosters) || 0) * qty(i), 0);
+  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé'], [boosters, 'Boosters scellés']]
     .map(([v, l]) => '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
   $('#tabs').innerHTML = [['tout', 'Tout'], ['carte', 'Cartes'], ['scelle', 'Scellé']]
     .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
@@ -320,13 +321,15 @@ async function openDetail(id) {
       (upd ? '<p class="mute" style="margin:8px 0 0">Mise à jour le ' + esc(upd) + ' (via TCGdex)</p>' : '');
   } else {
     const m = it.cardmarket || {};
-    price = '<div class="prices"><div><b>' + eur(m.price) + '</b><span class="mute">' + esc(m.date ? 'Relevé le ' + new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Pas encore relevé') + '</span></div></div>';
+    price = typeof m.price === 'number'
+      ? '<div class="prices"><div><b>' + eur(m.price) + '</b><span class="mute">' + esc(m.date ? 'Relevé le ' + new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Cote saisie') + '</span></div></div>'
+      : '<div class="prices"><div><b>' + money(it.msrp) + '</b><span class="mute">' + (it.msrp ? 'Valeur retenue : MSRP, tant qu’aucune cote n’est saisie' : 'Pas encore de cote') + '</span></div></div>';
   }
   const cmUrl = it.cardmarketUrl || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent((it.name || '') + (isCard && it.localId ? ' ' + it.localId : ''));
 
   const info = isCard
     ? rows([['Extension', c?.set?.name || it.setName], ['Numéro', num], ['Rareté', c?.rarity || it.rarity], ['Illustrateur', c?.illustrator], ['Type', (c?.types || []).join(', ')], ['PV', c?.hp]])
-    : rows([['Produit', it.type], ['Extension', it.setName], ['Contenu', it.contents], ['Sortie', it.release], ['Quantité', qty(it) > 1 ? '×' + qty(it) : ''], ['Prix public (MSRP US)', it.msrp ? usd(it.msrp.amount) + (it.msrp.note ? ' (' + it.msrp.note + ')' : '') : (it.kind === 'scelle' ? 'Pas de MSRP connu' : '')]]);
+    : rows([['Produit', it.type], ['Extension', it.setName], ['Contenu', it.contents], ['Sortie', it.release], ['Quantité', qty(it) > 1 ? '×' + qty(it) : ''], ['Boosters', it.boosters ? it.boosters + (qty(it) > 1 ? ' par exemplaire' : '') : ''], ['Prix public (MSRP)', it.msrp ? money(it.msrp) + (it.msrp.note ? ' (' + it.msrp.note + ')' : '') : (it.kind === 'scelle' ? 'Pas de MSRP connu' : '')]]);
 
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
