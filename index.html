@@ -80,7 +80,9 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
     <div style="display:flex;gap:8px"><button id="openSettings" class="owner" aria-label="Partage et réglages" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button><button id="refresh" aria-label="Actualiser les données" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="lockNow" class="owner" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button></div>
   </header>
-  <div class="tools">
+  <div class="views" role="tablist"><button id="vCol" aria-pressed="true">Collection</button><button id="vDash" aria-pressed="false">Tableau de bord</button></div>
+  <div id="dash" class="hide"></div>
+  <div class="tools" id="colTools">
     <input id="q" type="search" placeholder="Nom, extension, illustrateur…" aria-label="Rechercher">
     <div class="tabs" id="tabs"></div>
     <div class="filters"><select id="fSet" aria-label="Extension"></select><select id="fRar" aria-label="Rareté ou type"></select><select id="fSort" aria-label="Trier par"><option value="cote">Cote décroissante</option><option value="cote-asc">Cote croissante</option><option value="nom">Nom A→Z</option><option value="num">Extension et numéro</option><option value="recent">Ajout récent</option></select></div>
@@ -88,7 +90,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
   </div>
   <div id="update" class="hide" style="display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 14px;margin-top:16px"><span style="font-size:14px">Une nouvelle version de l’app est disponible.</span><button class="pri" id="updBtn" style="height:40px">Mettre à jour</button></div>
   <div id="grid"></div>
-  <p class="mute owner" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
+  <p class="mute owner" id="colFoot" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
 </section>
 
 <style>
@@ -168,6 +170,27 @@ body:not(.guest) .guestonly{display:none!important}
 </style>
 
 
+<style>
+.views{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border-radius:14px;padding:4px;margin-top:16px}
+.views button{height:40px;border:0;border-radius:10px;font-weight:500}
+.views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#dash{display:flex;flex-direction:column;gap:22px;margin-top:18px}
+#dash h2{font-size:22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.tiles div{background:var(--card);border-radius:12px;padding:12px}
+.tiles b{display:block;font-family:'Space Grotesk',sans-serif;font-size:21px}
+.tiles span{font-size:12px;color:var(--mute)}
+.up{color:#7ee0a1}.down{color:#ff9b8a}
+.bars{display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:14px;padding:14px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.bar i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i::after{content:'';display:block;height:100%;width:var(--w);background:var(--acc);border-radius:3px}
+.bar span:last-of-type{color:var(--mute);white-space:nowrap}
+.top{display:flex;flex-direction:column;gap:6px}
+.top button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;height:auto;min-height:44px;padding:8px 12px;background:var(--card);border:0;border-radius:12px;text-align:left}
+.top button b{font-weight:600}.top button em{font-style:normal;color:var(--acc);font-weight:600}
+</style>
+<script src="qr.js"></script>
 <script src="crypto.js"></script>
 <script>
 {
@@ -178,7 +201,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612151557'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612152337'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -360,6 +383,7 @@ async function loadThumbs() {
 
 /* ---------- Liste ---------- */
 function render() {
+  if (!$('#dash').classList.contains('hide')) renderDash();
   const nc = items.filter((i) => i.kind === 'carte').reduce((s, i) => s + qty(i), 0);
   const ns = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + qty(i), 0);
   const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
@@ -515,6 +539,7 @@ async function openDetail(id) {
       '</div>' +
     '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
+    (isCard ? '<button id="mkLabel">Créer une étiquette</button>' : '') +
     '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>' + (cmDirect ? ' · <a href="' + esc(cmDirect) + '" target="_blank" rel="noopener">Lien direct (test)</a>' : '') + '</p></section>';
   show($('#detail'), true);
   $('#detail').scrollTop = 0;
@@ -522,6 +547,7 @@ async function openDetail(id) {
 
   $('#back').addEventListener('click', closeDetail);
   if (isCard && imgs.length) attachHolo();
+  if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(it, c));
   if (token) $('#save').addEventListener('click', saveEdit);
   else $('#copyEdit').addEventListener('click', copyEdit);
   if (myPhotos(it).length) {
@@ -690,6 +716,143 @@ async function askGyro() {
     else $('#hcHint').textContent = 'Gyroscope refusé : tu peux toujours bouger la carte au doigt';
   } catch (e) { $('#hcHint').textContent = 'Gyroscope indisponible : bouge la carte au doigt'; }
 }
+
+/* ---------- Export d'image (partage iOS ou téléchargement) ---------- */
+async function exportPng(canvas, name) {
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  const file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fileName = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-|-$/g, '');
+// Écrit un texte sur une ligne, en réduisant la police s'il dépasse
+function fitText(ctx, text, x, y, maxW, size, weight, family, color) {
+  let s = size;
+  do { ctx.font = weight + ' ' + s + 'px ' + family; s -= 2; } while (ctx.measureText(text).width > maxW && s > 12);
+  ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+
+/* ---------- Étiquette type « grading » ---------- */
+const cardPageUrl = (it) => {
+  const pc = (it.images || []).find((u) => u.includes('pokecardex'));
+  const m = pc && pc.match(/sets\/([^/]+)\/FR\/([^.?]+)/);
+  return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || '') + (m ? '/' + m[1] + '/' + m[2] : '');
+};
+async function makeLabel(it, c) {
+  const btn = $('#mkLabel'); btn.disabled = true; btn.textContent = 'Création…';
+  try {
+    await Promise.all(['700 60px "Space Grotesk"', '500 36px Inter', '400 30px Inter'].map((f) => document.fonts.load(f).catch(() => {})));
+    const W = 1500, H = 450, P = 34, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#111318'; x.lineWidth = 10; x.strokeRect(5, 5, W - 10, H - 10);
+    x.fillStyle = '#F5C542'; x.fillRect(10, 10, W - 20, 16);
+    // QR code
+    const q = QR.make(cardPageUrl(it), 'M'), qs = H - 2 * P - 26, cell = Math.floor(qs / (q.size + 2)), qx = W - P - cell * (q.size + 2), qy = 26 + (H - 26 - cell * (q.size + 2)) / 2;
+    x.fillStyle = '#111318';
+    for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.dark(r, k)) x.fillRect(qx + (k + 1) * cell, qy + (r + 1) * cell, cell, cell);
+    x.fillRect(qx - 24, 40, 3, H - 70);
+    // textes
+    const tw = qx - 24 - P * 2, total = c?.set?.cardCount?.official;
+    const num = (c?.localId || it.localId || '') + (total && !/^[A-Z]/.test(c?.localId || '') ? '/' + total : '');
+    x.textBaseline = 'alphabetic';
+    fitText(x, it.name, P + 6, 130, tw, 72, '700', '"Space Grotesk", sans-serif', '#111318');
+    fitText(x, (c?.set?.name || it.setName || '') + '  ·  ' + num, P + 6, 200, tw, 40, '500', 'Inter, sans-serif', '#111318');
+    fitText(x, 'Illus. ' + (c?.illustrator || '—'), P + 6, 262, tw, 34, '400', 'Inter, sans-serif', '#3a3f4c');
+    fitText(x, [c?.rarity || it.rarity, it.lang].filter(Boolean).join('  ·  '), P + 6, 318, tw, 30, '400', 'Inter, sans-serif', '#5a606e');
+    fitText(x, 'COLLECTION PRIVÉE', P + 6, H - P - 6, tw, 24, '700', 'Inter, sans-serif', '#a3a9b6');
+    await exportPng(cv, 'etiquette-' + fileName(it.name + '-' + num) + '.png');
+  } catch (e) { alert(e.message); }
+  btn.disabled = false; btn.textContent = 'Créer une étiquette';
+}
+
+/* ---------- Ticket de caisse du scellé (imprimante thermique 58 mm) ---------- */
+async function makeReceipt() {
+  await document.fonts.load('700 22px "Courier New"').catch(() => {});
+  const W = 384, F = 21, LH = 28, cols = 28, P = 8;
+  const list = items.filter((i) => i.kind !== 'carte').sort((a, b) => (value(b) || 0) * qty(b) - (value(a) || 0) * qty(a));
+  const money = (v) => typeof v === 'number' ? v.toFixed(2).replace('.', ',') + ' €' : '—';
+  const pad = (l, r) => l + ' '.repeat(Math.max(1, cols - l.length - r.length)) + r;
+  const wrap = (t) => { const out = []; let cur = ''; for (const w of t.split(' ')) { if ((cur + ' ' + w).trim().length > cols) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) out.push(cur); return out; };
+  const L = []; let paid = 0, val = 0;
+  L.push(['c', 'COLLECTION POKÉMON'], ['c', 'Produits scellés'], ['c', new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })], ['-']);
+  for (const i of list) {
+    const q = qty(i), pp = (Number(i.pricePaid) || 0) * q, vv = (value(i) || 0) * q;
+    paid += pp; val += vv;
+    wrap((q > 1 ? q + ' x ' : '') + (i.short || i.name)).forEach((t) => L.push(['b', t]));
+    L.push(['', pad('  Achat', money(pp))], ['', pad('  Cote', money(vv))]);
+  }
+  const diff = val - paid;
+  L.push(['='], ['b', pad('TOTAL ACHAT', money(paid))], ['b', pad('TOTAL COTE', money(val))], ['b', pad('PLUS-VALUE', (diff >= 0 ? '+' : '') + money(diff))], ['-'],
+    ['', pad('Articles', String(list.reduce((s, i) => s + qty(i), 0)))], ['', pad('Boosters', String(list.reduce((s, i) => s + (Number(i.boosters) || 0) * qty(i), 0)))], [' '], ['c', 'Merci et bonne chance !'], [' ']);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = P * 2 + L.length * LH;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, cv.height); x.fillStyle = '#000'; x.textBaseline = 'top';
+  L.forEach(([k, t], n) => {
+    const y = P + n * LH;
+    if (!t && k !== '-' && k !== '=') return;
+    if (k === '-' || k === '=') { x.fillRect(P, y + LH / 2 - (k === '=' ? 2 : 1), W - 2 * P, k === '=' ? 4 : 2); return; }
+    x.font = (k === 'b' || k === 'c' ? '700 ' : '400 ') + F + 'px "Courier New", monospace';
+    if (k === 'c') { x.textAlign = 'center'; x.fillText(t, W / 2, y); x.textAlign = 'left'; } else x.fillText(t, P, y);
+  });
+  await exportPng(cv, 'ticket-scelle-' + new Date().toLocaleDateString('sv-SE') + '.png');
+}
+
+/* ---------- Tableau de bord ---------- */
+function setView(v) {
+  const dash = v === 'dash';
+  $('#vCol').setAttribute('aria-pressed', !dash); $('#vDash').setAttribute('aria-pressed', dash);
+  ['#colTools', '#grid', '#colFoot'].forEach((sel) => show($(sel), !dash));
+  show($('#dash'), dash);
+  if (dash) renderDash();
+}
+$('#vCol').addEventListener('click', () => setView('col'));
+$('#vDash').addEventListener('click', () => setView('dash'));
+function renderDash() {
+  const eur0 = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 1000 ? 0 : 2 });
+  const C = items.filter((i) => i.kind === 'carte'), S = items.filter((i) => i.kind !== 'carte');
+  const sum = (l, f) => l.reduce((s, i) => s + (f(i) || 0) * qty(i), 0);
+  const cardVal = sum(C, value), sealVal = sum(S, value), sealPaid = sum(S, (i) => Number(i.pricePaid)), cardPaid = sum(C, (i) => Number(i.pricePaid));
+  const vals = C.map(value).filter((v) => typeof v === 'number').sort((a, b) => a - b);
+  const med = vals.length ? vals[Math.floor(vals.length / 2)] : 0;
+  const tiles = (t) => '<div class="tiles">' + t.map(([v, l, cls]) => '<div><b class="' + (cls || '') + '">' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('') + '</div>';
+  const pm = (d, p) => (d >= 0 ? '+' : '') + eur0(d) + (p ? ' (' + (d >= 0 ? '+' : '') + Math.round((d / p) * 100) + ' %)' : '');
+  const group = (l, key, f) => { const m = {}; for (const i of l) { const k = key(i) || 'Autre'; m[k] = (m[k] || 0) + f(i); } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const bars = (g, fmt, limit = 8) => { const max = g[0]?.[1] || 1; return '<div class="bars">' + g.slice(0, limit).map(([k, v]) => '<div class="bar"><span>' + esc(k) + '</span><span>' + esc(fmt(v)) + '</span><i style="--w:' + Math.max(2, (v / max) * 100) + '%"></i></div>').join('') + '</div>'; };
+  const top = (l, n) => '<div class="top">' + [...l].filter((i) => value(i) != null).sort((a, b) => value(b) - value(a)).slice(0, n).map((i, k) => '<button data-open="' + esc(i.id) + '"><span class="mute">' + (k + 1) + '</span><span><b>' + esc(i.short || i.name) + '</b><br><span class="mute" style="font-size:13px">' + esc(setOf(i)) + '</span></span><em>' + eur0(value(i)) + '</em></button>').join('') + '</div>';
+  const n = (v) => v + '';
+  const tranche = (v) => v == null ? 'Sans cote' : v < 10 ? 'Moins de 10 €' : v < 50 ? '10 à 50 €' : v < 100 ? '50 à 100 €' : v < 300 ? '100 à 300 €' : '300 € et plus';
+  const order = ['300 € et plus', '100 à 300 €', '50 à 100 €', '10 à 50 €', 'Moins de 10 €', 'Sans cote'];
+  const tr = group(C, (i) => tranche(value(i)), qty).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  const pending = C.some((i) => !(i.id in cards));
+  $('#dash').innerHTML =
+    '<section class="stack"><h2>Vue d’ensemble</h2>' + tiles([
+      [eur0(cardVal + sealVal), 'Valeur totale'], [eur0(cardVal), 'Cartes'], [eur0(sealVal), 'Scellé'],
+      ...(guest ? [] : [[eur0(sealPaid + cardPaid), 'Total payé'], [pm(cardVal + sealVal - sealPaid - cardPaid), 'Écart valeur / payé', cardVal + sealVal - sealPaid - cardPaid >= 0 ? 'up' : 'down']])]) +
+    (pending ? '<p class="mute" style="margin:0">Cotes des cartes en cours de chargement…</p>' : '') +
+    (guest ? '' : '<p class="mute" style="margin:0">Le total payé ne compte que les objets dont le prix d’achat est saisi.</p>') + '</section>' +
+    '<section class="stack"><h2>Cartes</h2>' + tiles([[n(sum(C, () => 1)), 'Cartes'], [eur0(vals.length ? cardVal / vals.length : 0), 'Cote moyenne'], [eur0(med), 'Cote médiane'], [n(new Set(C.map(setOf)).size), 'Extensions']]) +
+      '<h3>LES PLUS CHÈRES</h3>' + top(C, 10) +
+      '<h3>PAR TRANCHE DE COTE</h3>' + bars(tr, (v) => v + ' carte' + (v > 1 ? 's' : ''), 6) +
+      '<h3>VALEUR PAR EXTENSION</h3>' + bars(group(C, setOf, (i) => (value(i) || 0) * qty(i)), eur0) +
+      '<h3>PAR RARETÉ</h3>' + bars(group(C, rarOf, qty), (v) => v + ' carte' + (v > 1 ? 's' : '')) +
+      '<h3>ILLUSTRATEURS LES PLUS PRÉSENTS</h3>' + bars(group(C, (i) => cards[i.id]?.illustrator, qty), (v) => v + ' carte' + (v > 1 ? 's' : ''), 6) +
+    '</section>' +
+    '<section class="stack"><h2>Scellé</h2>' + tiles([[n(sum(S, () => 1)), 'Produits'], [n(sum(S, (i) => Number(i.boosters))), 'Boosters'], [eur0(sealVal), 'Valeur'],
+      ...(guest ? [] : [[eur0(sealPaid), 'Payé'], [pm(sealVal - sealPaid, sealPaid), 'Plus-value', sealVal - sealPaid >= 0 ? 'up' : 'down']])]) +
+      '<h3>VALEUR PAR TYPE DE PRODUIT</h3>' + bars(group(S, (i) => i.type, (i) => (value(i) || 0) * qty(i)), eur0) +
+      '<h3>VALEUR PAR EXTENSION</h3>' + bars(group(S, setOf, (i) => (value(i) || 0) * qty(i)), eur0) +
+      '<h3>LES PLUS CHERS</h3>' + top(S, 5) +
+      (guest ? '' : '<button class="pri" id="mkReceipt">Ticket de caisse du scellé (imprimante)</button><p class="mute" style="margin:0">Image de 384 px de large, au format des imprimantes thermiques 58 mm.</p>') +
+    '</section>';
+  if (!guest) $('#mkReceipt').addEventListener('click', makeReceipt);
+}
+$('#dash').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open); });
 
 /* ---------- Partage et réglages ---------- */
 async function saveKeys(next, label) {
