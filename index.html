@@ -116,6 +116,29 @@ a{color:var(--acc)}
 </style>
 <div id="detail" class="hide" role="dialog" aria-modal="true" aria-label="Fiche"><div class="wrap" id="detailBody"></div></div>
 
+<style>
+/* Visualiseur holo : couches empilées (carte, reflet arc-en-ciel, paillettes, éclat) pilotées par le doigt ou le gyroscope */
+#holo{position:fixed;inset:0;z-index:10;background:rgba(5,6,9,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;touch-action:none}
+.hc{--rx:0deg;--ry:0deg;--mx:50%;--my:50%;--bgx:50%;--bgy:50%;--o:0;width:min(82vw,380px,calc((100vh - 170px) * .716));aspect-ratio:63/88;perspective:900px}
+.hc-in{position:relative;width:100%;height:100%;border-radius:4.6%/3.3%;overflow:hidden;transform:rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;box-shadow:0 30px 60px -20px rgba(0,0,0,.9),0 0 30px rgba(245,197,66,calc(var(--o)*.25));will-change:transform}
+.hc-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hc-shine,.hc-spark,.hc-glare{position:absolute;inset:0;pointer-events:none}
+.hc-shine{background-image:repeating-linear-gradient(110deg,hsl(0 100% 72%) 0%,hsl(55 100% 70%) 4%,hsl(120 100% 70%) 8%,hsl(185 100% 70%) 12%,hsl(250 100% 75%) 16%,hsl(310 100% 72%) 20%,hsl(360 100% 72%) 24%),repeating-linear-gradient(-45deg,#0e152e 0%,hsl(180 10% 60%) 3.8%,hsl(180 29% 66%) 4.5%,hsl(180 10% 60%) 5.2%,#0e152e 10%,#0e152e 12%);background-size:300% 300%,220% 220%;background-position:var(--bgx) var(--bgy),var(--bgx) var(--bgy);background-blend-mode:hue;mix-blend-mode:color-dodge;filter:brightness(.75) contrast(1.35) saturate(1.5);opacity:calc(var(--o)*.95)}
+.hc-spark{background:radial-gradient(circle at 30% 40%,#fff 0 .7px,transparent 1.6px) 0 0/17px 19px,radial-gradient(circle at 70% 60%,#fff 0 .6px,transparent 1.4px) 5px 7px/23px 21px;mix-blend-mode:overlay;opacity:calc(var(--o)*.8);filter:hue-rotate(calc(var(--ry)*8))}
+.hc-glare{background:radial-gradient(farthest-corner circle at var(--mx) var(--my),rgba(255,255,255,.75) 8%,rgba(255,255,255,.35) 25%,rgba(0,0,0,.45) 90%);mix-blend-mode:overlay;opacity:calc(.25 + var(--o)*.6)}
+/* Holo classique : seulement la fenêtre de l'illustration */
+.hc.art .hc-shine,.hc.art .hc-spark{clip-path:inset(9.5% 8% 52% 8% round 2%)}
+/* Carte commune : juste l'éclat */
+.hc.plain .hc-shine,.hc.plain .hc-spark{display:none}
+#holo .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#holo button{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15)}
+</style>
+<div id="holo" class="hide" role="dialog" aria-modal="true" aria-label="Carte en 3D">
+  <div class="hc" id="hc"><div class="hc-in"><div id="hcImg"></div><div class="hc-shine"></div><div class="hc-spark"></div><div class="hc-glare"></div></div></div>
+  <div class="bar"><button id="hcGyro" class="pri hide">Bouger avec le téléphone</button><button id="hcClose">Fermer</button></div>
+  <p class="mute" id="hcHint" style="margin:0;text-align:center">Glisse le doigt sur la carte pour la faire bouger</p>
+</div>
+
 <script src="crypto.js"></script>
 <script>
 {
@@ -395,7 +418,8 @@ async function openDetail(id) {
 
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
-    '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>' +
+    '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + (isCard && imgs.length ? ';cursor:zoom-in' : '') + '" id="hero">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>' +
+    (isCard && imgs.length ? '<p class="mute" style="margin:-8px 0 0;text-align:center">Touche la carte pour la voir en 3D</p>' : '') +
     '<div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' +
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
@@ -421,6 +445,7 @@ async function openDetail(id) {
   document.body.style.overflow = 'hidden';
 
   $('#back').addEventListener('click', closeDetail);
+  if (isCard && imgs.length) $('#hero').addEventListener('click', () => openHolo(imgs, c?.rarity || it.rarity || ''));
   if (token) { $('#save').addEventListener('click', saveEdit); $('#logout').addEventListener('click', () => { try { localStorage.removeItem('gh'); } catch (e) {} token = null; openDetail(current.id); }); }
   else { $('#copyEdit').addEventListener('click', copyEdit); $('#saveTok').addEventListener('click', saveToken); }
   if (myPhotos(it).length) {
@@ -502,7 +527,88 @@ async function copyEdit() {
 }
 // Image TCGdex absente ou cassée : on bascule sur l'image de secours (TCGplayer)
 document.addEventListener('error', (e) => { const t = e.target; if (t.tagName !== 'IMG') return; if (!t.dataset.fb) { t.style.visibility = 'hidden'; return; } const [next, ...rest] = t.dataset.fb.split('|'); t.dataset.fb = rest.join('|'); t.src = next; }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#detail').classList.contains('hide')) closeDetail(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('#holo').classList.contains('hide')) closeHolo();
+  else if (!$('#detail').classList.contains('hide')) closeDetail();
+});
+
+/* ---------- Visualiseur holo ---------- */
+// Cible (doigt ou gyroscope) et position actuelle, lissée à chaque image
+const H = { tx: 0, ty: 0, cx: 0, cy: 0, active: false, raf: 0, gyro: false, base: null, lastInput: 0 };
+function holoStyle(rarity) {
+  const r = rarity.toLowerCase();
+  if (/illustration|spéciale|ultra|secrète|secret|hyper|gold|double|méga|full|chromatique|brillant|galerie|vstar|vmax|gx/.test(r)) return 'full';
+  if (/commune|common|promo/.test(r)) return 'plain';
+  if (/holo/.test(r) || r === 'rare') return 'art';
+  return 'full';
+}
+function openHolo(imgs, rarity) {
+  const st = holoStyle(rarity);
+  $('#hc').className = 'hc' + (st === 'full' ? '' : ' ' + st);
+  $('#hcImg').innerHTML = imgTag(imgs, '');
+  show($('#holo'), true);
+  const needsAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+  const hasGyro = 'ondeviceorientation' in window && matchMedia('(pointer: coarse)').matches;
+  show($('#hcGyro'), hasGyro && needsAsk && !H.gyro);
+  if (hasGyro && !needsAsk) startGyro();
+  $('#hcHint').textContent = H.gyro ? 'Incline ton téléphone pour faire briller la carte' : 'Glisse le doigt sur la carte pour la faire bouger';
+  H.base = null; H.tx = H.ty = 0;
+  if (!H.raf) H.raf = requestAnimationFrame(holoTick);
+}
+function closeHolo() {
+  show($('#holo'), false);
+  cancelAnimationFrame(H.raf); H.raf = 0;
+}
+function holoTick() {
+  // retour doux au centre quand on ne touche plus la carte
+  if (!H.gyro && Date.now() - H.lastInput > 1200) { H.tx *= 0.92; H.ty *= 0.92; }
+  H.cx += (H.tx - H.cx) * 0.12; H.cy += (H.ty - H.cy) * 0.12;
+  const x = H.cx, y = H.cy; // -1..1
+  const el = $('#hc').style;
+  el.setProperty('--ry', (x * 18).toFixed(2) + 'deg');
+  el.setProperty('--rx', (-y * 18).toFixed(2) + 'deg');
+  el.setProperty('--mx', (50 + x * 50).toFixed(1) + '%');
+  el.setProperty('--my', (50 + y * 50).toFixed(1) + '%');
+  el.setProperty('--bgx', (50 + x * 40).toFixed(1) + '%');
+  el.setProperty('--bgy', (50 + y * 40).toFixed(1) + '%');
+  el.setProperty('--o', Math.min(1, 0.15 + Math.hypot(x, y)).toFixed(3));
+  H.raf = requestAnimationFrame(holoTick);
+}
+function pointerHolo(e) {
+  if (H.gyro) return;
+  const r = $('#hc').getBoundingClientRect();
+  H.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+  H.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+  H.lastInput = Date.now();
+}
+$('#holo').addEventListener('pointermove', pointerHolo);
+$('#holo').addEventListener('pointerdown', pointerHolo);
+function onOrient(e) {
+  if (e.beta == null || $('#holo').classList.contains('hide')) return;
+  // la position de départ du téléphone sert de « carte à plat »
+  if (!H.base) H.base = { b: e.beta, g: e.gamma };
+  const portrait = !screen.orientation || screen.orientation.type.startsWith('portrait');
+  let dx = (e.gamma - H.base.g) / 25, dy = (e.beta - H.base.b) / 25;
+  if (!portrait) [dx, dy] = [dy, -dx];
+  H.tx = Math.max(-1, Math.min(1, dx));
+  H.ty = Math.max(-1, Math.min(1, dy));
+}
+function startGyro() {
+  if (H.gyro) return;
+  H.gyro = true; H.base = null;
+  window.addEventListener('deviceorientation', onOrient);
+  show($('#hcGyro'), false);
+  $('#hcHint').textContent = 'Incline ton téléphone pour faire briller la carte';
+}
+$('#hcGyro').addEventListener('click', async () => {
+  try {
+    const r = await DeviceOrientationEvent.requestPermission();
+    if (r === 'granted') startGyro();
+    else $('#hcHint').textContent = 'Gyroscope refusé : tu peux toujours bouger la carte au doigt';
+  } catch (e) { $('#hcHint').textContent = 'Gyroscope indisponible : bouge la carte au doigt'; }
+});
+$('#hcClose').addEventListener('click', closeHolo);
 
 init();
 }
