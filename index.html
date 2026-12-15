@@ -208,7 +208,7 @@ async function findCard(it) {
   return full.find((c) => okHint(c) && okTotal(c)) || (total ? full.find(okTotal) : null) || null;
 }
 async function resolve(it) {
-  const ck = 'tcg5:' + it.id;
+  const ck = 'tcg6:' + it.id;
   try {
     const c = JSON.parse(localStorage.getItem(ck) || 'null');
     if (c && Date.now() - c.t < 12 * 3600e3) { cards[it.id] = c.card; return; }
@@ -217,7 +217,7 @@ async function resolve(it) {
     const card = await findCard(it);
     if (card && !card.image) {
       // TCGdex n'a pas toujours l'image en français : on prend la version anglaise de la même carte
-      try { const en = await get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(card.id)); if (en.image) { card.image = en.image; card.imageLang = 'en'; } } catch (e) {}
+      try { const en = await get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(card.id)); if (en.image) card.imageEn = en.image; } catch (e) {}
     }
     cards[it.id] = card;
     if (card) try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), card })); } catch (e) {}
@@ -232,6 +232,16 @@ async function resolveAll() {
 }
 const cm = (c) => c?.pricing?.cardmarket || {};
 const cardValue = (c) => { const p = cm(c); return p.trend ?? p['trend-holo'] ?? p.avg ?? p['avg-holo'] ?? null; };
+// Ordre des visuels : TCGdex FR, puis ceux de la fiche (PokéCardex FR, TCGplayer), puis TCGdex anglais
+const imgList = (it, size) => {
+  const c = cards[it.id], l = [];
+  if (it.kind !== 'carte') { if (it.image) l.push(it.image); return l; }
+  if (c?.image) l.push(c.image + '/' + size + '.webp');
+  l.push(...(it.images || []), ...(it.imageFallback ? [it.imageFallback] : []));
+  if (c?.imageEn) l.push(c.imageEn + '/' + size + '.webp');
+  return l;
+};
+const imgTag = (l, alt, lazy) => '<img src="' + esc(l[0]) + '" data-fb="' + esc(l.slice(1).join('|')) + '" alt="' + esc(alt) + '"' + (lazy ? ' loading="lazy"' : '') + '>';
 const value = (it) => it.kind === 'carte' ? cardValue(cards[it.id]) : (it.cardmarket?.price ?? null);
 
 /* ---------- Liste ---------- */
@@ -252,10 +262,10 @@ function render() {
     ? '<div class="empty mute" style="grid-column:1/-1">Ta collection est vide pour l’instant.</div>'
     : shown.map((i) => {
         const c = cards[i.id];
-        const img = i.kind === 'carte' ? (c?.image ? c.image + '/low.webp' : (i.imageFallback || '')) : (i.image || '');
+        const imgs = imgList(i, 'low');
         const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
         return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
-          (img ? '<img src="' + esc(img) + '" data-fb="' + esc(i.imageFallback || '') + '" alt="" loading="lazy">' : esc((i.short || i.name || '?')[0])) +
+          (imgs.length ? imgTag(imgs, '', true) : esc((i.short || i.name || '?')[0])) +
           '</div><b>' + esc(i.short || i.name) + '</b><span>' + esc(sub) + '</span></button>';
       }).join('') || '<div class="empty mute" style="grid-column:1/-1">Rien ne correspond.</div>';
 }
@@ -276,7 +286,7 @@ async function openDetail(id) {
   if (it.kind === 'carte' && !(id in cards)) await resolve(it);
   const c = cards[id];
   const isCard = it.kind === 'carte';
-  const img = isCard ? (c?.image ? c.image + '/high.webp' : (it.imageFallback || '')) : (it.image || '');
+  const imgs = imgList(it, 'high');
   const total = c?.set?.cardCount?.official;
   const num = (c?.localId || it.localId || '') + (total ? '/' + total : (it.setTotal ? '/' + it.setTotal : ''));
   const chips = isCard ? [c?.rarity || it.rarity, (c?.types || []).join(', '), c?.hp ? 'PV ' + c.hp : '', it.lang] : ['Scellé', it.type, it.lang];
@@ -302,7 +312,7 @@ async function openDetail(id) {
 
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
-    '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (img ? '<img src="' + esc(img) + '" data-fb="' + esc(it.imageFallback || '') + '" alt="' + esc(it.name) + '">' : '<span class="mute">Pas d’image</span>') + '</div>' +
+    '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>' +
     '<div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' +
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
@@ -405,7 +415,7 @@ async function copyEdit() {
   catch (e) { $('#copyMsg').textContent = text; }
 }
 // Image TCGdex absente ou cassée : on bascule sur l'image de secours (TCGplayer)
-document.addEventListener('error', (e) => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.fb && t.src !== t.dataset.fb) t.src = t.dataset.fb; }, true);
+document.addEventListener('error', (e) => { const t = e.target; if (t.tagName !== 'IMG' || !t.dataset.fb) return; const [next, ...rest] = t.dataset.fb.split('|'); t.dataset.fb = rest.join('|'); t.src = next; }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#detail').classList.contains('hide')) closeDetail(); });
 
 init();
