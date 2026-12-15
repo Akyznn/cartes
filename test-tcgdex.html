@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test TCGdex</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#111318;--card:#1B1E26;--line:#2A2E39;--ink:#EEF0F4;--mute:#A3A9B6;--acc:#F5C542}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
+h1,h2{font-family:'Space Grotesk',sans-serif;margin:0}
+h1{font-size:28px;line-height:1.1}
+form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px}
+input,button{height:46px;border-radius:12px;font:inherit;font-size:16px}
+input{background:var(--card);border:1px solid var(--line);color:var(--ink);padding:0 12px}
+button{background:var(--acc);color:#111318;border:0;font-weight:600;padding:0 16px;cursor:pointer}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+.box{background:var(--card);border-radius:14px;padding:4px 16px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row span:first-child{color:var(--mute)}.row span:last-child{text-align:right}
+.img{display:block;width:min(260px,70%);margin:0 auto;border-radius:12px}
+.prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.p{background:var(--card);border-radius:14px;padding:12px 14px}
+.p b{display:block;font-family:'Space Grotesk',sans-serif;font-size:22px}.p.main b{color:var(--acc)}
+a{color:var(--acc)}
+.err{background:#3a1d1d;border-radius:12px;padding:12px 14px}
+details{font-size:13px}pre{overflow-x:auto;background:var(--card);padding:12px;border-radius:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Test TCGdex</h1>
+  <p class="mute" style="margin:-8px 0 0">Récupère en direct les infos françaises et la cote Cardmarket d'une carte.</p>
+  <form id="f">
+    <input id="n" value="Dracaufeu-ex" aria-label="Nom de la carte">
+    <input id="num" value="199" inputmode="numeric" aria-label="Numéro">
+    <button>Chercher</button>
+  </form>
+  <div id="out" class="mute">Chargement…</div>
+</main>
+<script>
+{
+const API='https://api.tcgdex.net/v2/fr';
+const out=document.getElementById('out');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=v=>typeof v==='number'?v.toLocaleString('fr-FR',{style:'currency',currency:'EUR'}):'—';
+const labels={trend:'Tendance',avg:'Prix moyen',low:'Plus bas',avg1:'Moyenne 1 j',avg7:'Moyenne 7 j',avg30:'Moyenne 30 j'};
+
+async function get(url){const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status+' sur '+url);return r.json();}
+
+async function search(name,num){
+  out.className='mute';out.textContent='Recherche…';
+  try{
+    const q=new URLSearchParams({name});if(num)q.set('localId',num);
+    const list=await get(API+'/cards?'+q);
+    if(!list.length){out.textContent='Aucune carte trouvée pour « '+name+(num?' '+num:'')+' ».';return;}
+    const cards=await Promise.all(list.slice(0,4).map(c=>get(API+'/cards/'+encodeURIComponent(c.id))));
+    out.className='';
+    out.innerHTML=(list.length>1?'<p class="mute">'+list.length+' résultats, voici les '+cards.length+' premiers.</p>':'')+cards.map(render).join('<hr style="border:0;border-top:1px solid var(--line);margin:24px 0">');
+  }catch(e){
+    out.className='err';
+    out.textContent='Impossible de joindre TCGdex : '+e.message+'. Si tu as ouvert ce fichier dans un aperçu (Fichiers, mail…), ouvre-le plutôt dans Safari ou Chrome.';
+  }
+}
+
+function render(c){
+  const cm=c.pricing?.cardmarket||{};
+  const keys=Object.keys(cm).filter(k=>typeof cm[k]==='number'&&k!=='updated'&&k!=='unit'&&k!=='idProduct');
+  const lab=k=>{const holo=k.endsWith('-holo');const b=k.replace('-holo','');return (labels[b]||b)+(holo?' (holo)':'');};
+  const prices=keys.length?keys.map((k,i)=>'<div class="p'+(k==='trend'?' main':'')+'"><b>'+eur(cm[k])+'</b><span class="mute">'+esc(lab(k))+'</span></div>').join(''):'<p class="mute">Pas de prix Cardmarket pour cette carte.</p>';
+  const upd=cm.updated?new Date(cm.updated).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):null;
+  const total=c.set?.cardCount?.official;
+  const rows=[['Extension',c.set?.name],['Numéro',c.localId+(total?'/'+total:'')],['Rareté',c.rarity],['Illustrateur',c.illustrator],['Type',(c.types||[]).join(', ')],['PV',c.hp],['Catégorie',c.category],['Identifiant TCGdex',c.id]].filter(r=>r[1]);
+  const cmUrl='https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString='+encodeURIComponent(c.name+' '+c.localId);
+  return (c.image?'<img class="img" src="'+esc(c.image)+'/high.webp" alt="'+esc(c.name)+'">':'')+
+    '<h2 style="font-size:30px;margin-top:16px">'+esc(c.name)+'</h2>'+
+    '<p class="mute" style="margin:4px 0 16px">'+esc(c.set?.name)+' · '+esc(c.localId)+(total?'/'+esc(total):'')+'</p>'+
+    '<div class="box">'+rows.map(r=>'<div class="row"><span>'+esc(r[0])+'</span><span>'+esc(r[1])+'</span></div>').join('')+'</div>'+
+    '<h2 style="font-size:18px;margin:22px 0 10px">Cote Cardmarket'+(upd?' <span class="mute" style="font-family:Inter;font-weight:400">· mise à jour le '+esc(upd)+'</span>':'')+'</h2>'+
+    '<div class="prices">'+prices+'</div>'+
+    '<p><a href="'+cmUrl+'" target="_blank" rel="noopener">Chercher sur Cardmarket ↗</a></p>'+
+    '<details><summary class="mute">Données brutes (pour moi)</summary><pre>'+esc(JSON.stringify(c,null,2))+'</pre></details>';
+}
+
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();search(document.getElementById('n').value.trim(),document.getElementById('num').value.trim());});
+search('Dracaufeu-ex','199');
+}
+</script>
+</body>
+</html>
