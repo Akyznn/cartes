@@ -65,7 +65,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 .item{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;height:auto;text-align:left;border-radius:10px}
 .thumb{width:100%;aspect-ratio:63/88;border-radius:8px;background:var(--card);overflow:hidden;display:grid;place-items:center;color:var(--mute);font-family:'Space Grotesk',sans-serif;font-size:28px}
 .thumb.sq{aspect-ratio:1}
-.thumb img{width:100%;height:100%;object-fit:cover}.thumb.sq img{object-fit:contain}
+.thumb{position:relative}.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.thumb.sq img{object-fit:contain;padding:6px;box-sizing:border-box}
 .item b{font-size:13px;line-height:1.2}.item span{font-size:12px;color:var(--mute);line-height:1.2}
 .empty{background:var(--card);border-radius:14px;padding:18px}
 .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -93,8 +93,8 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 #detail{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:5}
 #detail .wrap{display:flex;flex-direction:column;gap:18px}
 .back{align-self:flex-start;border:0;padding:0 4px;color:var(--acc);font-weight:500}
-.hero{align-self:center;width:min(280px,72%);border-radius:14px;background:var(--card);overflow:hidden;display:grid;place-items:center}
-.hero img{width:100%;display:block}
+.hero{position:relative;align-self:center;width:min(280px,72%);border-radius:14px;background:var(--card);overflow:hidden;display:grid;place-items:center}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips span{padding:5px 12px;border-radius:999px;border:1px solid var(--line);font-size:13px}
 .chips span:first-child{background:var(--acc);color:#111318;border-color:var(--acc);font-weight:600}
@@ -215,11 +215,11 @@ async function findCard(it) {
   const okTotal = (c) => !total || c.set?.cardCount?.official === total;
   return full.find((c) => okHint(c) && okTotal(c)) || (total ? full.find(okTotal) : null) || null;
 }
-async function resolve(it) {
+async function resolve(it, force) {
   const ck = 'tcg6:' + it.id;
   try {
     const c = JSON.parse(localStorage.getItem(ck) || 'null');
-    if (c && Date.now() - c.t < 12 * 3600e3) { cards[it.id] = c.card; return; }
+    if (!force && c && Date.now() - c.t < 12 * 3600e3) { cards[it.id] = c.card; return; }
   } catch (e) {}
   try {
     const card = await findCard(it);
@@ -227,14 +227,14 @@ async function resolve(it) {
       // TCGdex n'a pas toujours l'image en français : on prend la version anglaise de la même carte
       try { const en = await get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(card.id)); if (en.image) card.imageEn = en.image; } catch (e) {}
     }
-    cards[it.id] = card;
+    if (card || !(it.id in cards)) cards[it.id] = card;
     if (card) try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), card })); } catch (e) {}
-  } catch (e) { cards[it.id] = null; }
+  } catch (e) { if (!(it.id in cards)) cards[it.id] = null; }
 }
-async function resolveAll() {
+async function resolveAll(force) {
   const todo = items.filter((i) => i.kind === 'carte');
   for (let i = 0; i < todo.length; i += 4) {
-    await Promise.all(todo.slice(i, i + 4).map(resolve));
+    await Promise.all(todo.slice(i, i + 4).map((it) => resolve(it, force)));
     render();
   }
 }
@@ -302,15 +302,28 @@ function render() {
     const c = cards[i.id];
     const imgs = imgList(i, 'low');
     const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
-    return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
+    const sig = [imgs.join('|'), i.short || i.name, qty(i), sub].join('~');
+    return '<button class="item" data-id="' + esc(i.id) + '" data-sig="' + esc(sig) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
       (imgs.length ? imgTag(imgs, '', true) : esc((i.short || i.name || '?')[0])) +
       '</div><b>' + esc(i.short || i.name) + (qty(i) > 1 ? ' ×' + qty(i) : '') + '</b><span>' + esc(sub) + '</span></button>';
   };
   const section = (title, list) => list.length ? '<h2 class="sec">' + title + '<span>' + list.reduce((s, i) => s + qty(i), 0) + '</span></h2><div class="grid">' + list.sort(cmp).map(tile).join('') + '</div>' : '';
   const cardsL = shown.filter((i) => i.kind === 'carte'), sealedL = shown.filter((i) => i.kind !== 'carte');
-  $('#grid').innerHTML = items.length === 0
+  const html = items.length === 0
     ? '<div class="empty mute">Ta collection est vide pour l’instant.</div>'
     : (section('Cartes', cardsL) + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
+  patchGrid(html);
+}
+// Met à jour la grille en gardant les tuiles inchangées (évite que les images clignotent)
+let lastGrid = '';
+function patchGrid(html) {
+  if (html === lastGrid) return;
+  lastGrid = html;
+  const grid = $('#grid'), tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const old = new Map([...grid.querySelectorAll('.item')].map((e) => [e.dataset.id, e]));
+  tmp.querySelectorAll('.item').forEach((n) => { const o = old.get(n.dataset.id); if (o && o.dataset.sig === n.dataset.sig) n.replaceWith(o); });
+  grid.replaceChildren(...tmp.childNodes);
 }
 const setOf = (i) => cards[i.id]?.set?.name || i.setName || '';
 const rarOf = (i) => i.kind === 'carte' ? (cards[i.id]?.rarity || i.rarity || '') : (i.type || '');
@@ -324,9 +337,8 @@ $('#refresh').addEventListener('click', async () => {
   try {
     Object.keys(localStorage).filter((k) => k.startsWith('tcg')).forEach((k) => localStorage.removeItem(k));
   } catch (e) {}
-  for (const k in cards) delete cards[k];
   await loadItems();
-  await Promise.all([resolveAll(), loadThumbs()]);
+  await Promise.all([resolveAll(true), loadThumbs()]);
   b.classList.remove('busy');
 });
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });

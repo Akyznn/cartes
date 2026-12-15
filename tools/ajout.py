@@ -31,10 +31,12 @@ def seal(pub_raw: bytes, data: bytes) -> dict:
 
 def photo_bytes(path: str) -> bytes:
     from PIL import Image, ImageOps
-    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    im = ImageOps.exif_transpose(Image.open(path))
+    alpha = "A" in im.getbands() or (im.mode == "P" and "transparency" in im.info)
+    im = im.convert("RGBA" if alpha else "RGB")
     im.thumbnail((1400, 1400))
     out = io.BytesIO()
-    im.save(out, "WEBP", quality=80)
+    im.save(out, "WEBP", quality=85)  # garde la transparence des visuels détourés
     return out.getvalue()
 
 
