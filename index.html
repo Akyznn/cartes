@@ -124,12 +124,14 @@ a{color:var(--acc)}
 .hc-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hc-shine,.hc-spark,.hc-glare{position:absolute;inset:0;pointer-events:none}
 .hc-shine{background-image:repeating-linear-gradient(110deg,hsl(0 100% 72%) 0%,hsl(55 100% 70%) 4%,hsl(120 100% 70%) 8%,hsl(185 100% 70%) 12%,hsl(250 100% 75%) 16%,hsl(310 100% 72%) 20%,hsl(360 100% 72%) 24%),repeating-linear-gradient(-45deg,#0e152e 0%,hsl(180 10% 60%) 3.8%,hsl(180 29% 66%) 4.5%,hsl(180 10% 60%) 5.2%,#0e152e 10%,#0e152e 12%);background-size:300% 300%,220% 220%;background-position:var(--bgx) var(--bgy),var(--bgx) var(--bgy);background-blend-mode:hue;mix-blend-mode:color-dodge;filter:brightness(.75) contrast(1.35) saturate(1.5);opacity:calc(var(--o)*.95)}
-.hc-spark{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='luminanceToAlpha' result='l'/%3E%3CfeComponentTransfer in='l' result='a'%3E%3CfeFuncA type='discrete' tableValues='0 0 0 .5 1'/%3E%3C/feComponentTransfer%3E%3CfeFlood flood-color='white'/%3E%3CfeComposite in2='a' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/90px 90px;mix-blend-mode:color-dodge;opacity:calc(var(--o)*.9);filter:hue-rotate(calc(var(--ry)*8))}
+.hc-spark,.hc-spark2{mix-blend-mode:color-dodge;filter:brightness(1.3) hue-rotate(calc(var(--ry)*10))}
+.hc-spark{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='2' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='luminanceToAlpha' result='l'/%3E%3CfeComponentTransfer in='l' result='a'%3E%3CfeFuncA type='discrete' tableValues='0 0 0 .5 1'/%3E%3C/feComponentTransfer%3E%3CfeFlood flood-color='white'/%3E%3CfeComposite in2='a' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/64px 64px;-webkit-mask-image:radial-gradient(circle at var(--mx) var(--my),#000 0%,rgba(0,0,0,.45) 22%,transparent 55%);mask-image:radial-gradient(circle at var(--mx) var(--my),#000 0%,rgba(0,0,0,.45) 22%,transparent 55%);opacity:calc(.2 + var(--o)*.9)}
+.hc-spark2{position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='2' seed='11' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='luminanceToAlpha' result='l'/%3E%3CfeComponentTransfer in='l' result='a'%3E%3CfeFuncA type='discrete' tableValues='0 0 0 .5 1'/%3E%3C/feComponentTransfer%3E%3CfeFlood flood-color='white'/%3E%3CfeComposite in2='a' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/72px 72px;-webkit-mask-image:repeating-linear-gradient(115deg,transparent 0%,transparent 5%,#000 8%,transparent 11%);mask-image:repeating-linear-gradient(115deg,transparent 0%,transparent 5%,#000 8%,transparent 11%);-webkit-mask-size:300% 300%;mask-size:300% 300%;-webkit-mask-position:var(--bgx) var(--bgy);mask-position:var(--bgx) var(--bgy);opacity:calc(var(--o)*.85)}
 .hc-glare{background:radial-gradient(farthest-corner circle at var(--mx) var(--my),rgba(255,255,255,.75) 8%,rgba(255,255,255,.35) 25%,rgba(0,0,0,.45) 90%);mix-blend-mode:overlay;opacity:calc(.25 + var(--o)*.6)}
 /* Holo classique : seulement la fenêtre de l'illustration */
-.hc.art .hc-shine,.hc.art .hc-spark{clip-path:inset(9.5% 8% 52% 8% round 2%)}
+.hc.art .hc-shine,.hc.art .hc-spark,.hc.art .hc-spark2{clip-path:inset(9.5% 8% 52% 8% round 2%)}
 /* Carte commune : juste l'éclat */
-.hc.plain .hc-shine,.hc.plain .hc-spark{display:none}
+.hc.plain .hc-shine,.hc.plain .hc-spark,.hc.plain .hc-spark2{display:none}
 </style>
 
 
@@ -143,7 +145,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612151509'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612151513'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -423,7 +425,7 @@ async function openDetail(id) {
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
     (isCard && imgs.length
-      ? '<div class="' + holoClass(c?.rarity || it.rarity || '') + '" id="hc"><div class="hc-in">' + imgTag(imgs, it.name) + '<div class="hc-shine"></div><div class="hc-spark"></div><div class="hc-glare"></div></div></div>' +
+      ? '<div class="' + holoClass(c?.rarity || it.rarity || '') + '" id="hc"><div class="hc-in">' + imgTag(imgs, it.name) + '<div class="hc-shine"></div><div class="hc-spark"></div><div class="hc-spark2"></div><div class="hc-glare"></div></div></div>' +
         '<div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:-4px"><button id="hcGyro" class="pri hide">Bouger avec le téléphone</button><p class="mute" id="hcHint" style="margin:0;text-align:center"></p></div>'
       : '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>') +
     '<div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' +
