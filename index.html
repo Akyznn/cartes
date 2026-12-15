@@ -56,11 +56,11 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 .tabs{display:flex;gap:8px;flex-wrap:wrap}
 .tabs button{height:38px;border-radius:999px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .stats div{background:var(--card);border-radius:12px;padding:10px 12px}
 .stats b{display:block;font-family:'Space Grotesk',sans-serif;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stats span{font-size:12px;color:var(--mute)}
-@media(max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px}
 .item{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;height:auto;text-align:left;border-radius:10px}
 .thumb{width:100%;aspect-ratio:63/88;border-radius:8px;background:var(--card);overflow:hidden;display:grid;place-items:center;color:var(--mute);font-family:'Space Grotesk',sans-serif;font-size:28px}
@@ -173,6 +173,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
   await loadItems();
   show($('#lock'), false); show($('#app'), true);
   resolveAll();
+  loadThumbs();
 });
 $('#copyKeys').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#keysOut').value); $('#copyKeys').textContent = 'Copié ✓'; }
@@ -235,7 +236,7 @@ const cardValue = (c) => { const p = cm(c); return p.trend ?? p['trend-holo'] ??
 // Ordre des visuels : TCGdex FR, puis ceux de la fiche (PokéCardex FR, TCGplayer), puis TCGdex anglais
 const imgList = (it, size) => {
   const c = cards[it.id], l = [];
-  if (it.kind !== 'carte') { if (it.image) l.push(it.image); return l; }
+  if (it.kind !== 'carte') { if (it.image) l.push(it.image); if (thumbs[it.id]) l.push(thumbs[it.id]); return l; }
   if (c?.image) l.push(c.image + '/' + size + '.webp');
   l.push(...(it.images || []), ...(it.imageFallback ? [it.imageFallback] : []));
   if (c?.imageEn) l.push(c.imageEn + '/' + size + '.webp');
@@ -243,15 +244,31 @@ const imgList = (it, size) => {
 };
 const imgTag = (l, alt, lazy) => '<img src="' + esc(l[0]) + '" data-fb="' + esc(l.slice(1).join('|')) + '" alt="' + esc(alt) + '"' + (lazy ? ' loading="lazy"' : '') + '>';
 const value = (it) => it.kind === 'carte' ? cardValue(cards[it.id]) : (it.cardmarket?.price ?? null);
+const qty = (it) => Math.max(1, Number(it.quantity) || 1);
+const usd = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'USD' }) : '—';
+// Visuel d'un produit scellé tiré de la 1re photo chiffrée (quand il n'a pas d'image en ligne)
+const thumbs = {};
+async function loadThumb(it) {
+  if (it.image || thumbs[it.id] || !it.visualPhoto || !it.photos?.length) return;
+  try {
+    const bytes = await Vault.open(priv, await get('data/photos/' + it.photos[0] + '.json'));
+    thumbs[it.id] = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+  } catch (e) {}
+}
+async function loadThumbs() {
+  const todo = items.filter((i) => i.kind !== 'carte' && i.visualPhoto);
+  for (let i = 0; i < todo.length; i += 6) { await Promise.all(todo.slice(i, i + 6).map(loadThumb)); render(); }
+}
 
 /* ---------- Liste ---------- */
 function render() {
-  const nc = items.filter((i) => i.kind === 'carte').length;
-  const ns = items.length - nc;
+  const nc = items.filter((i) => i.kind === 'carte').reduce((s, i) => s + qty(i), 0);
+  const ns = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + qty(i), 0);
   const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
-  const total = items.reduce((s, i) => s + (value(i) || 0), 0);
-  const paid = items.reduce((s, i) => s + (Number(i.pricePaid) || 0), 0);
-  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé']]
+  const total = items.reduce((s, i) => s + (value(i) || 0) * qty(i), 0);
+  const paid = items.reduce((s, i) => s + (Number(i.pricePaid) || 0) * qty(i), 0);
+  const msrp = items.reduce((s, i) => s + (i.msrp?.amount || 0) * qty(i), 0);
+  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé'], [msrp ? usd(msrp) : '—', 'MSRP du scellé']]
     .map(([v, l]) => '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
   $('#tabs').innerHTML = [['tout', 'Tout'], ['carte', 'Cartes'], ['scelle', 'Scellé']]
     .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
@@ -266,7 +283,7 @@ function render() {
         const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
         return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
           (imgs.length ? imgTag(imgs, '', true) : esc((i.short || i.name || '?')[0])) +
-          '</div><b>' + esc(i.short || i.name) + '</b><span>' + esc(sub) + '</span></button>';
+          '</div><b>' + esc(i.short || i.name) + (qty(i) > 1 ? ' ×' + qty(i) : '') + '</b><span>' + esc(sub) + '</span></button>';
       }).join('') || '<div class="empty mute" style="grid-column:1/-1">Rien ne correspond.</div>';
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
@@ -284,6 +301,7 @@ async function openDetail(id) {
   if (!it) return;
   current = it;
   if (it.kind === 'carte' && !(id in cards)) await resolve(it);
+  if (it.kind !== 'carte') await loadThumb(it);
   const c = cards[id];
   const isCard = it.kind === 'carte';
   const imgs = imgList(it, 'high');
@@ -308,7 +326,7 @@ async function openDetail(id) {
 
   const info = isCard
     ? rows([['Extension', c?.set?.name || it.setName], ['Numéro', num], ['Rareté', c?.rarity || it.rarity], ['Illustrateur', c?.illustrator], ['Type', (c?.types || []).join(', ')], ['PV', c?.hp]])
-    : rows([['Produit', it.type], ['Extension', it.setName], ['Contenu', it.contents], ['Sortie', it.release]]);
+    : rows([['Produit', it.type], ['Extension', it.setName], ['Contenu', it.contents], ['Sortie', it.release], ['Quantité', qty(it) > 1 ? '×' + qty(it) : ''], ['Prix public (MSRP US)', it.msrp ? usd(it.msrp.amount) + (it.msrp.note ? ' (' + it.msrp.note + ')' : '') : (it.kind === 'scelle' ? 'Pas de MSRP connu' : '')]]);
 
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
@@ -319,8 +337,9 @@ async function openDetail(id) {
     '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
     '<section><h3>MON EXEMPLAIRE</h3><div class="form">' +
       '<label>État<select id="fEtat">' + ETATS.map((e) => '<option' + (e === (it.condition || '') ? ' selected' : '') + '>' + esc(e) + '</option>').join('') + '</select></label>' +
-      '<label>Prix payé (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
+      '<label>Prix payé à l’unité (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
       '<label>Langue<input id="fLang" value="' + esc(it.lang || '') + '"></label>' +
+      '<label>Quantité<input id="fQty" inputmode="numeric" value="' + esc(qty(it)) + '"></label>' +
       '<label>' + (isCard ? 'Gradée' : 'Blister') + '<input id="fGrade" value="' + esc(isCard ? it.graded || '' : it.seal || '') + '"></label>' +
       (isCard ? '' : '<label>Cote Cardmarket (€)<input id="fCote" inputmode="decimal" value="' + esc(it.cardmarket?.price ?? '') + '"></label><span></span>') +
       '<label class="full">Notes<textarea id="fNotes" rows="2">' + esc(it.notes || '') + '</textarea></label>' +
@@ -330,7 +349,7 @@ async function openDetail(id) {
           '<details><summary class="mute">Connecter GitHub</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Jeton GitHub"><button id="saveTok">Enregistrer le jeton</button><span class="err" id="tokMsg"></span></div></details>') +
       '</div>' +
     '</div></section>' +
-    (it.photos?.length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + it.photos.map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
+    (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
     '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
   show($('#detail'), true);
   $('#detail').scrollTop = 0;
@@ -339,9 +358,9 @@ async function openDetail(id) {
   $('#back').addEventListener('click', closeDetail);
   if (token) { $('#save').addEventListener('click', saveEdit); $('#logout').addEventListener('click', () => { try { localStorage.removeItem('gh'); } catch (e) {} token = null; openDetail(current.id); }); }
   else { $('#copyEdit').addEventListener('click', copyEdit); $('#saveTok').addEventListener('click', saveToken); }
-  if (it.photos?.length) {
+  if (myPhotos(it).length) {
     const slots = [...$('#photos').children];
-    it.photos.forEach(async (pid, n) => {
+    myPhotos(it).forEach(async (pid, n) => {
       try {
         const bytes = await Vault.open(priv, await get('data/photos/' + pid + '.json'));
         const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
@@ -351,6 +370,7 @@ async function openDetail(id) {
     });
   }
 }
+const myPhotos = (it) => (it.photos || []).slice(it.visualPhoto ? 1 : 0);
 function closeDetail() {
   show($('#detail'), false);
   document.body.style.overflow = '';
@@ -359,7 +379,7 @@ function closeDetail() {
 const num = (v) => { v = v.trim().replace(/\s/g, '').replace(',', '.'); return v === '' || isNaN(Number(v)) ? null : Number(v); };
 function edited() {
   const it = current, isCard = it.kind === 'carte';
-  const upd = { ...it, condition: $('#fEtat').value, pricePaid: num($('#fPrix').value), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
+  const upd = { ...it, condition: $('#fEtat').value, pricePaid: num($('#fPrix').value), quantity: Math.max(1, Math.round(num($('#fQty').value) || 1)), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
   if (isCard) upd.graded = $('#fGrade').value.trim();
   else {
     upd.seal = $('#fGrade').value.trim();
