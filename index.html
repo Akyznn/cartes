@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111318">
+<title>Cartes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#111318;--card:#1B1E26;--line:#2A2E39;--ink:#EEF0F4;--mute:#A3A9B6;--acc:#F5C542;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0;line-height:1.1}
+.wrap{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 40px)}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;height:46px}
+textarea{height:auto;padding:10px 12px;resize:vertical}
+button{height:46px;border-radius:12px;border:1px solid var(--line);background:transparent;padding:0 16px;cursor:pointer}
+button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+.err{color:#ff9b8a;font-size:14px;min-height:20px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#lock{min-height:100vh;display:flex;align-items:center}
+#lock form{display:flex;flex-direction:column;gap:12px;width:100%;max-width:380px;margin:0 auto}
+#lock h1{font-size:32px}
+.ico{width:56px;height:56px;border-radius:16px;background:var(--card);display:grid;place-items:center}
+</style>
+<section id="lock" class="wrap">
+  <form id="lockForm">
+    <div class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <h1 id="lockTitle">Chargement…</h1>
+    <p id="lockText" class="mute" style="margin:0"></p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" class="hide">
+    <input id="pw2" type="password" autocomplete="new-password" placeholder="Confirme le mot de passe" aria-label="Confirmation" class="hide">
+    <div id="lockErr" class="err" role="alert"></div>
+    <button id="lockBtn" class="pri hide">Déverrouiller</button>
+    <div id="setupOut" class="hide" style="display:flex;flex-direction:column;gap:10px">
+      <textarea id="keysOut" rows="6" readonly aria-label="Contenu de keys.json"></textarea>
+      <button type="button" id="copyKeys" class="pri">Copier</button>
+    </div>
+  </form>
+</section>
+
+<style>
+#app header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#app h1{font-size:30px}
+.tools{display:flex;flex-direction:column;gap:12px;margin:18px 0}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{height:38px;border-radius:999px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stats div{background:var(--card);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font-family:'Space Grotesk',sans-serif;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats span{font-size:12px;color:var(--mute)}
+@media(max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px}
+.item{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;height:auto;text-align:left;border-radius:10px}
+.thumb{width:100%;aspect-ratio:63/88;border-radius:8px;background:var(--card);overflow:hidden;display:grid;place-items:center;color:var(--mute);font-family:'Space Grotesk',sans-serif;font-size:28px}
+.thumb.sq{aspect-ratio:1}
+.thumb img{width:100%;height:100%;object-fit:cover}.thumb.sq img{object-fit:contain}
+.item b{font-size:13px;line-height:1.2}.item span{font-size:12px;color:var(--mute);line-height:1.2}
+.empty{background:var(--card);border-radius:14px;padding:18px}
+</style>
+<section id="app" class="wrap hide">
+  <header>
+    <h1>Ma collection</h1>
+    <button id="lockNow" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+  </header>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Nom, extension, illustrateur…" aria-label="Rechercher">
+    <div class="tabs" id="tabs"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="mute" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
+</section>
+
+<style>
+#detail{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:5}
+#detail .wrap{display:flex;flex-direction:column;gap:18px}
+.back{align-self:flex-start;border:0;padding:0 4px;color:var(--acc);font-weight:500}
+.hero{align-self:center;width:min(280px,72%);border-radius:14px;background:var(--card);overflow:hidden;display:grid;place-items:center}
+.hero img{width:100%;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{padding:5px 12px;border-radius:999px;border:1px solid var(--line);font-size:13px}
+.chips span:first-child{background:var(--acc);color:#111318;border-color:var(--acc);font-weight:600}
+h3{font-family:Inter,sans-serif;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--mute);margin-bottom:10px}
+.box{background:var(--card);border-radius:14px;padding:2px 16px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row>span:first-child{color:var(--mute);flex:none}.row>span:last-child{text-align:right}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.form .full{grid-column:1/-1}
+.prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.prices div{background:var(--card);border-radius:14px;padding:12px 14px}
+.prices b{display:block;font-family:'Space Grotesk',sans-serif;font-size:21px}
+.prices div:first-child b{color:var(--acc)}
+.photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.photos img{width:100%;border-radius:12px;display:block}
+a{color:var(--acc)}
+</style>
+<div id="detail" class="hide" role="dialog" aria-modal="true" aria-label="Fiche"><div class="wrap" id="detailBody"></div></div>
+
+<script src="crypto.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
+const API = 'https://api.tcgdex.net/v2/fr';
+const td = new TextDecoder();
+let keys = null, priv = null, items = [], tab = 'tout', q = '';
+const cards = {};
+
+const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
+
+/* ---------- Verrou ---------- */
+const show = (el, on) => el.classList.toggle('hide', !on);
+async function init() {
+  try {
+    const r = await fetch('keys.json', { cache: 'no-store' });
+    if (r.ok) { keys = await r.json(); mode('unlock'); return; }
+  } catch (e) {}
+  mode('setup');
+}
+function mode(m) {
+  lockMode = m;
+  $('#lockTitle').textContent = m === 'setup' ? 'Créer ton coffre' : 'Collection verrouillée';
+  $('#lockText').textContent = m === 'setup'
+    ? 'Choisis un mot de passe long, par exemple une phrase de 4 ou 5 mots. Il ne sera jamais envoyé nulle part, et sans lui personne (ni Claude) ne peut lire ta collection. Si tu l’oublies, la collection est perdue.'
+    : '';
+  show($('#pw'), true); show($('#pw2'), m === 'setup'); show($('#lockBtn'), true);
+  $('#pw').autocomplete = m === 'setup' ? 'new-password' : 'current-password';
+  $('#lockBtn').textContent = m === 'setup' ? 'Créer le coffre' : 'Déverrouiller';
+  $('#pw').focus();
+}
+let lockMode = '';
+$('#lockForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = $('#pw').value, err = $('#lockErr');
+  err.textContent = '';
+  if (lockMode === 'setup') {
+    if (pw.length < 12) { err.textContent = 'Au moins 12 caractères.'; return; }
+    if (pw !== $('#pw2').value) { err.textContent = 'Les deux mots de passe ne correspondent pas.'; return; }
+    $('#lockBtn').disabled = true; $('#lockBtn').textContent = 'Création…';
+    const k = await Vault.create(pw);
+    $('#keysOut').value = JSON.stringify(k);
+    [$('#pw'), $('#pw2'), $('#lockBtn')].forEach((x) => show(x, false));
+    show($('#setupOut'), true);
+    $('#lockTitle').textContent = 'Coffre créé';
+    $('#lockText').textContent = 'Copie ce texte et envoie-le à Claude : c’est ta clé publique et ta clé privée chiffrée par ton mot de passe. Claude l’ajoute au site, puis tu recharges cette page.';
+    return;
+  }
+  $('#lockBtn').disabled = true; $('#lockBtn').textContent = 'Déverrouillage…';
+  try {
+    priv = await Vault.unlock(keys, pw);
+  } catch (x) {
+    err.textContent = 'Mot de passe incorrect.';
+    $('#lockBtn').disabled = false; $('#lockBtn').textContent = 'Déverrouiller';
+    return;
+  }
+  $('#pw').value = '';
+  await loadItems();
+  show($('#lock'), false); show($('#app'), true);
+  resolveAll();
+});
+$('#copyKeys').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#keysOut').value); $('#copyKeys').textContent = 'Copié ✓'; }
+  catch (e) { $('#keysOut').select(); }
+});
+$('#lockNow').addEventListener('click', () => location.reload());
+
+/* ---------- Données ---------- */
+async function openJSON(path) {
+  return JSON.parse(td.decode(await Vault.open(priv, await get(path))));
+}
+async function loadItems() {
+  let man = { items: [] };
+  try { man = await (await fetch('data/manifest.json', { cache: 'no-store' })).json(); } catch (e) {}
+  const res = await Promise.all(man.items.map((id) => openJSON('data/items/' + id + '.json?' + Date.now()).catch(() => null)));
+  items = res.filter(Boolean).sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
+  render();
+}
+
+/* ---------- TCGdex ---------- */
+async function findCard(it) {
+  if (it.tcgdexId) return get(API + '/cards/' + encodeURIComponent(it.tcgdexId));
+  const names = [...new Set([it.name, it.name.replace(/-/g, ' '), it.name.split(/[\s-]/)[0]])];
+  for (const n of names) {
+    const p = new URLSearchParams({ name: n });
+    if (it.localId) p.set('localId', it.localId);
+    let list = [];
+    try { list = await get(API + '/cards?' + p); } catch (e) {}
+    if (!list.length) continue;
+    const full = await Promise.all(list.slice(0, 8).map((c) => get(API + '/cards/' + encodeURIComponent(c.id)).catch(() => null)));
+    const ok = full.filter(Boolean);
+    const set = (it.setName || '').toLowerCase();
+    const pick = ok.find((c) => set && (c.set?.name || '').toLowerCase().includes(set)) || (ok.length === 1 ? ok[0] : null);
+    if (pick) return pick;
+  }
+  return null;
+}
+async function resolve(it) {
+  const ck = 'tcg:' + it.id;
+  try {
+    const c = JSON.parse(localStorage.getItem(ck) || 'null');
+    if (c && Date.now() - c.t < 12 * 3600e3) { cards[it.id] = c.card; return; }
+  } catch (e) {}
+  try {
+    const card = await findCard(it);
+    cards[it.id] = card;
+    try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), card })); } catch (e) {}
+  } catch (e) { cards[it.id] = null; }
+}
+async function resolveAll() {
+  const todo = items.filter((i) => i.kind === 'carte');
+  for (let i = 0; i < todo.length; i += 4) {
+    await Promise.all(todo.slice(i, i + 4).map(resolve));
+    render();
+  }
+}
+const cm = (c) => c?.pricing?.cardmarket || {};
+const cardValue = (c) => { const p = cm(c); return p.trend ?? p['trend-holo'] ?? p.avg ?? p['avg-holo'] ?? null; };
+const value = (it) => it.kind === 'carte' ? cardValue(cards[it.id]) : (it.cardmarket?.price ?? null);
+
+/* ---------- Liste ---------- */
+function render() {
+  const nc = items.filter((i) => i.kind === 'carte').length;
+  const ns = items.length - nc;
+  const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
+  const total = items.reduce((s, i) => s + (value(i) || 0), 0);
+  const paid = items.reduce((s, i) => s + (Number(i.pricePaid) || 0), 0);
+  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé']]
+    .map(([v, l]) => '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
+  $('#tabs').innerHTML = [['tout', 'Tout'], ['carte', 'Cartes'], ['scelle', 'Scellé']]
+    .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
+  const qq = q.toLowerCase();
+  const shown = items.filter((i) => (tab === 'tout' || i.kind === tab) && (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name].join(' ').toLowerCase().includes(qq)));
+  $('#grid').innerHTML = items.length === 0
+    ? '<div class="empty mute" style="grid-column:1/-1">Ta collection est vide pour l’instant.</div>'
+    : shown.map((i) => {
+        const c = cards[i.id];
+        const img = i.kind === 'carte' ? (c?.image ? c.image + '/low.webp' : '') : (i.image || '');
+        const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
+        return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
+          (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : esc((i.short || i.name || '?')[0])) +
+          '</div><b>' + esc(i.short || i.name) + '</b><span>' + esc(sub) + '</span></button>';
+      }).join('') || '<div class="empty mute" style="grid-column:1/-1">Rien ne correspond.</div>';
+}
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
+$('#q').addEventListener('input', (e) => { q = e.target.value; render(); });
+$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) openDetail(b.dataset.id); });
+
+/* ---------- Fiche ---------- */
+const rows = (r) => '<div class="box">' + r.filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== '').map(([k, v]) => '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') + '</div>';
+const LABELS = { trend: 'Tendance', avg: 'Prix moyen', low: 'Plus bas', avg1: 'Moyenne 1 j', avg7: 'Moyenne 7 j', avg30: 'Moyenne 30 j' };
+const ETATS = ['', 'Mint', 'Near Mint', 'Excellent', 'Good', 'Light Played', 'Played', 'Poor'];
+let current = null, photoUrls = [];
+
+async function openDetail(id) {
+  const it = items.find((i) => i.id === id);
+  if (!it) return;
+  current = it;
+  if (it.kind === 'carte' && !(id in cards)) await resolve(it);
+  const c = cards[id];
+  const isCard = it.kind === 'carte';
+  const img = isCard ? (c?.image ? c.image + '/high.webp' : '') : (it.image || '');
+  const total = c?.set?.cardCount?.official;
+  const num = (c?.localId || it.localId || '') + (total ? '/' + total : (it.setTotal ? '/' + it.setTotal : ''));
+  const chips = isCard ? [c?.rarity || it.rarity, (c?.types || []).join(', '), c?.hp ? 'PV ' + c.hp : '', it.lang] : ['Scellé', it.type, it.lang];
+
+  let price = '';
+  if (isCard) {
+    const p = cm(c);
+    const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && !['updated', 'unit', 'idProduct'].includes(k));
+    ks.sort((a, b) => (a.startsWith('trend') ? -1 : 0) - (b.startsWith('trend') ? -1 : 0));
+    const lab = (k) => (LABELS[k.replace('-holo', '')] || k) + (k.endsWith('-holo') ? ' (holo)' : '');
+    const upd = p.updated ? new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+    price = (ks.length ? '<div class="prices">' + ks.map((k) => '<div><b>' + eur(p[k]) + '</b><span class="mute">' + esc(lab(k)) + '</span></div>').join('') + '</div>' : '<p class="mute">Pas de cote Cardmarket disponible pour cette carte.</p>') +
+      (upd ? '<p class="mute" style="margin:8px 0 0">Mise à jour le ' + esc(upd) + ' (via TCGdex)</p>' : '');
+  } else {
+    const m = it.cardmarket || {};
+    price = '<div class="prices"><div><b>' + eur(m.price) + '</b><span class="mute">' + esc(m.date ? 'Relevé le ' + new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Pas encore relevé') + '</span></div></div>';
+  }
+  const cmUrl = it.cardmarketUrl || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent((it.name || '') + (isCard && it.localId ? ' ' + it.localId : ''));
+
+  const info = isCard
+    ? rows([['Extension', c?.set?.name || it.setName], ['Numéro', num], ['Rareté', c?.rarity || it.rarity], ['Illustrateur', c?.illustrator], ['Type', (c?.types || []).join(', ')], ['PV', c?.hp]])
+    : rows([['Produit', it.type], ['Extension', it.setName], ['Contenu', it.contents], ['Sortie', it.release]]);
+
+  $('#detailBody').innerHTML =
+    '<button class="back" id="back">‹ Collection</button>' +
+    '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (img ? '<img src="' + esc(img) + '" alt="' + esc(it.name) + '">' : '<span class="mute">Pas d’image</span>') + '</div>' +
+    '<div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' +
+    '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
+    (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
+    '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
+    '<section><h3>MON EXEMPLAIRE</h3><div class="form">' +
+      '<label>État<select id="fEtat">' + ETATS.map((e) => '<option' + (e === (it.condition || '') ? ' selected' : '') + '>' + esc(e) + '</option>').join('') + '</select></label>' +
+      '<label>Prix payé (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
+      '<label>Langue<input id="fLang" value="' + esc(it.lang || '') + '"></label>' +
+      '<label>' + (isCard ? 'Gradée' : 'Blister') + '<input id="fGrade" value="' + esc(isCard ? it.graded || '' : it.seal || '') + '"></label>' +
+      '<label class="full">Notes<textarea id="fNotes" rows="2">' + esc(it.notes || '') + '</textarea></label>' +
+      '<div class="full" style="display:flex;flex-direction:column;gap:6px"><button class="pri" id="copyEdit">Copier les modifs pour Claude</button><span class="mute" id="copyMsg">Pour enregistrer, colle le texte copié dans la conversation avec Claude.</span></div>' +
+    '</div></section>' +
+    (it.photos?.length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + it.photos.map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
+    '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
+  show($('#detail'), true);
+  $('#detail').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+
+  $('#back').addEventListener('click', closeDetail);
+  $('#copyEdit').addEventListener('click', copyEdit);
+  if (it.photos?.length) {
+    const slots = [...$('#photos').children];
+    it.photos.forEach(async (pid, n) => {
+      try {
+        const bytes = await Vault.open(priv, await get('data/photos/' + pid + '.json'));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+        photoUrls.push(url);
+        slots[n].outerHTML = '<img src="' + url + '" alt="Ma photo ' + (n + 1) + '">';
+      } catch (e) { slots[n].innerHTML = '<span class="err">Photo illisible</span>'; }
+    });
+  }
+}
+function closeDetail() {
+  show($('#detail'), false);
+  document.body.style.overflow = '';
+  photoUrls.forEach(URL.revokeObjectURL); photoUrls = [];
+}
+async function copyEdit() {
+  const it = current, isCard = it.kind === 'carte';
+  const prix = $('#fPrix').value.trim().replace(',', '.');
+  const upd = { ...it, condition: $('#fEtat').value, pricePaid: prix === '' ? null : Number(prix), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
+  if (isCard) upd.graded = $('#fGrade').value.trim(); else upd.seal = $('#fGrade').value.trim();
+  const text = 'Mise à jour de la fiche ' + it.id + ' :\n' + JSON.stringify(upd);
+  try { await navigator.clipboard.writeText(text); $('#copyMsg').textContent = 'Copié ✓ Colle-le maintenant dans la conversation avec Claude.'; }
+  catch (e) { $('#copyMsg').textContent = text; }
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#detail').classList.contains('hide')) closeDetail(); });
+
+init();
+}
+</script>
+</body>
+</html>
