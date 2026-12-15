@@ -193,25 +193,22 @@ async function loadItems() {
 }
 
 /* ---------- TCGdex ---------- */
+const norm = (x) => String(x ?? '').replace(/^0+(?=.)/, '').toUpperCase();
 async function findCard(it) {
   if (it.tcgdexId) return get(API + '/cards/' + encodeURIComponent(it.tcgdexId));
-  const names = [...new Set([it.name, it.name.replace(/-/g, ' '), it.name.split(/[\s-]/)[0]])];
-  for (const n of names) {
-    const p = new URLSearchParams({ name: n });
-    if (it.localId) p.set('localId', it.localId);
-    let list = [];
-    try { list = await get(API + '/cards?' + p); } catch (e) {}
-    if (!list.length) continue;
-    const full = await Promise.all(list.slice(0, 8).map((c) => get(API + '/cards/' + encodeURIComponent(c.id)).catch(() => null)));
-    const ok = full.filter(Boolean);
-    const set = (it.setName || '').toLowerCase();
-    const pick = ok.find((c) => set && (c.set?.name || '').toLowerCase().includes(set)) || (ok.length === 1 ? ok[0] : null);
-    if (pick) return pick;
-  }
-  return null;
+  const hints = (it.setHint || (it.setName ? [it.setName] : [])).map((h) => h.toLowerCase());
+  const total = it.setTotal ? Number(it.setTotal) : null;
+  const term = it.search || it.name.split(' ')[0];
+  const list = await get(API + '/cards?' + new URLSearchParams({ name: term }));
+  const cands = list.filter((c) => norm(c.localId) === norm(it.localId)).slice(0, 12);
+  if (!cands.length) return null;
+  const full = (await Promise.all(cands.map((c) => get(API + '/cards/' + encodeURIComponent(c.id)).catch(() => null)))).filter(Boolean);
+  const okHint = (c) => !hints.length || hints.some((h) => (c.set?.name || '').toLowerCase().includes(h) || (c.set?.id || '').toLowerCase() === h);
+  const okTotal = (c) => !total || c.set?.cardCount?.official === total;
+  return full.find((c) => okHint(c) && okTotal(c)) || (total ? full.find(okTotal) : null) || null;
 }
 async function resolve(it) {
-  const ck = 'tcg:' + it.id;
+  const ck = 'tcg2:' + it.id;
   try {
     const c = JSON.parse(localStorage.getItem(ck) || 'null');
     if (c && Date.now() - c.t < 12 * 3600e3) { cards[it.id] = c.card; return; }
@@ -219,7 +216,7 @@ async function resolve(it) {
   try {
     const card = await findCard(it);
     cards[it.id] = card;
-    try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), card })); } catch (e) {}
+    if (card) try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), card })); } catch (e) {}
   } catch (e) { cards[it.id] = null; }
 }
 async function resolveAll() {
@@ -246,6 +243,7 @@ function render() {
     .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
   const qq = q.toLowerCase();
   const shown = items.filter((i) => (tab === 'tout' || i.kind === tab) && (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name].join(' ').toLowerCase().includes(qq)));
+  shown.sort((a, b) => (value(b) ?? -1) - (value(a) ?? -1));
   $('#grid').innerHTML = items.length === 0
     ? '<div class="empty mute" style="grid-column:1/-1">Ta collection est vide pour l’instant.</div>'
     : shown.map((i) => {
