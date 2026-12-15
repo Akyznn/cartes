@@ -174,12 +174,19 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612151550'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612151553'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
 
 /* ---------- Verrou ---------- */
+// Le site GitHub Pages met quelques minutes à publier keys.json : en cas de doute on relit la version à jour via l'API GitHub
+async function freshKeys() {
+  const r = await fetch('https://api.github.com/repos/' + REPO + '/contents/keys.json?ref=main', { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  const j = await r.json();
+  return JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g, '')))));
+}
 const show = (el, on) => el.classList.toggle('hide', !on);
 async function init() {
   try {
@@ -189,7 +196,8 @@ async function init() {
       const g = location.hash.match(/^#g=([\w-]+)\.([\w-]+)$/);
       if (g) {
         try {
-          const w = keys.guests?.[g[1]];
+          let w = keys.guests?.[g[1]];
+          if (!w) { keys = await freshKeys().catch(() => keys); w = keys.guests?.[g[1]]; }
           if (!w) throw new Error('révoqué');
           priv = await Vault.importPriv(await Vault.unwrap(w, g[2]));
           guest = true; document.body.classList.add('guest');
@@ -235,7 +243,8 @@ $('#lockForm').addEventListener('submit', async (e) => {
   }
   $('#lockBtn').disabled = true; $('#lockBtn').textContent = 'Déverrouillage…';
   try {
-    pk8 = await Vault.unwrap(keys.priv, pw);
+    try { pk8 = await Vault.unwrap(keys.priv, pw); }
+    catch (x) { keys = await freshKeys().catch(() => keys); pk8 = await Vault.unwrap(keys.priv, pw); }
     priv = await Vault.importPriv(pk8);
   } catch (x) {
     err.textContent = 'Mot de passe incorrect.';
