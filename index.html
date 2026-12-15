@@ -68,18 +68,24 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 .thumb img{width:100%;height:100%;object-fit:cover}.thumb.sq img{object-fit:contain}
 .item b{font-size:13px;line-height:1.2}.item span{font-size:12px;color:var(--mute);line-height:1.2}
 .empty{background:var(--card);border-radius:14px;padding:18px}
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.filters{grid-template-columns:1fr 1fr}.filters select:last-child{grid-column:1/-1}}
+.sec{font-size:19px;margin:24px 0 12px;display:flex;gap:8px;align-items:baseline}.sec span{font:400 14px Inter,sans-serif;color:var(--mute)}
+@keyframes spin{to{transform:rotate(360deg)}}#refresh.busy svg{animation:spin 1s linear infinite}
 </style>
 <section id="app" class="wrap hide">
   <header>
     <h1>Ma collection</h1>
-    <button id="lockNow" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+    <div style="display:flex;gap:8px"><button id="refresh" aria-label="Actualiser les données" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button id="lockNow" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button></div>
   </header>
   <div class="tools">
     <input id="q" type="search" placeholder="Nom, extension, illustrateur…" aria-label="Rechercher">
     <div class="tabs" id="tabs"></div>
+    <div class="filters"><select id="fSet" aria-label="Extension"></select><select id="fRar" aria-label="Rareté ou type"></select><select id="fSort" aria-label="Trier par"><option value="cote">Cote décroissante</option><option value="cote-asc">Cote croissante</option><option value="nom">Nom A→Z</option><option value="num">Extension et numéro</option><option value="recent">Ajout récent</option></select></div>
     <div class="stats" id="stats"></div>
   </div>
-  <div class="grid" id="grid"></div>
+  <div id="grid"></div>
   <p class="mute" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
 </section>
 
@@ -117,7 +123,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
 const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
-let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null;
+let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
 const cards = {};
 
@@ -189,7 +195,8 @@ async function loadItems() {
   let man = { items: [] };
   try { man = await (await fetch('data/manifest.json', { cache: 'no-store' })).json(); } catch (e) {}
   const res = await Promise.all(man.items.map((id) => openJSON('data/items/' + id + '.json?' + Date.now()).catch(() => null)));
-  items = res.filter(Boolean).sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
+  res.forEach((it, n) => { if (it) it._pos = n; });
+  items = res.filter(Boolean);
   render();
 }
 
@@ -267,26 +274,61 @@ function render() {
   const ns = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + qty(i), 0);
   const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
   const total = items.reduce((s, i) => s + (value(i) || 0) * qty(i), 0);
-  const paid = items.reduce((s, i) => s + (Number(i.pricePaid) || 0) * qty(i), 0);
   const boosters = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + (Number(i.boosters) || 0) * qty(i), 0);
-  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [eur(paid), 'Payé'], [boosters, 'Boosters scellés']]
+  $('#stats').innerHTML = [[nc, 'Cartes'], [ns, 'Scellé'], [pending ? '…' : (items.some((i) => value(i) != null) ? eur(total) : '—'), 'Cote Cardmarket'], [boosters, 'Boosters scellés']]
     .map(([v, l]) => '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
   $('#tabs').innerHTML = [['tout', 'Tout'], ['carte', 'Cartes'], ['scelle', 'Scellé']]
     .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
+  const inTab = items.filter((i) => tab === 'tout' || i.kind === tab);
+  const opts = (sel, cur, all, label) => {
+    const vals = [...new Set(inTab.map(all).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr'));
+    if (cur && !vals.includes(cur)) cur = '';
+    $(sel).innerHTML = '<option value="">' + label + '</option>' + vals.map((v) => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    return cur;
+  };
+  fSet = opts('#fSet', fSet, setOf, 'Toutes les extensions');
+  fRar = opts('#fRar', fRar, rarOf, tab === 'scelle' ? 'Tous les types' : 'Toutes les raretés');
   const qq = q.toLowerCase();
-  const shown = items.filter((i) => (tab === 'tout' || i.kind === tab) && (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name].join(' ').toLowerCase().includes(qq)));
-  shown.sort((a, b) => (value(b) ?? -1) - (value(a) ?? -1));
+  const shown = inTab.filter((i) => (!fSet || setOf(i) === fSet) && (!fRar || rarOf(i) === fRar) &&
+    (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq)));
+  const cmp = {
+    'cote': (a, b) => (value(b) ?? -1) - (value(a) ?? -1),
+    'cote-asc': (a, b) => (value(a) ?? 1e9) - (value(b) ?? 1e9),
+    'nom': (a, b) => (a.short || a.name).localeCompare(b.short || b.name, 'fr'),
+    'num': (a, b) => setOf(a).localeCompare(setOf(b), 'fr') || String(a.localId || '').localeCompare(String(b.localId || ''), 'fr', { numeric: true }),
+    'recent': (a, b) => (b._pos ?? 0) - (a._pos ?? 0),
+  }[sortBy];
+  const tile = (i) => {
+    const c = cards[i.id];
+    const imgs = imgList(i, 'low');
+    const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
+    return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
+      (imgs.length ? imgTag(imgs, '', true) : esc((i.short || i.name || '?')[0])) +
+      '</div><b>' + esc(i.short || i.name) + (qty(i) > 1 ? ' ×' + qty(i) : '') + '</b><span>' + esc(sub) + '</span></button>';
+  };
+  const section = (title, list) => list.length ? '<h2 class="sec">' + title + '<span>' + list.reduce((s, i) => s + qty(i), 0) + '</span></h2><div class="grid">' + list.sort(cmp).map(tile).join('') + '</div>' : '';
+  const cardsL = shown.filter((i) => i.kind === 'carte'), sealedL = shown.filter((i) => i.kind !== 'carte');
   $('#grid').innerHTML = items.length === 0
-    ? '<div class="empty mute" style="grid-column:1/-1">Ta collection est vide pour l’instant.</div>'
-    : shown.map((i) => {
-        const c = cards[i.id];
-        const imgs = imgList(i, 'low');
-        const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
-        return '<button class="item" data-id="' + esc(i.id) + '"><div class="thumb' + (i.kind === 'scelle' ? ' sq' : '') + '">' +
-          (imgs.length ? imgTag(imgs, '', true) : esc((i.short || i.name || '?')[0])) +
-          '</div><b>' + esc(i.short || i.name) + (qty(i) > 1 ? ' ×' + qty(i) : '') + '</b><span>' + esc(sub) + '</span></button>';
-      }).join('') || '<div class="empty mute" style="grid-column:1/-1">Rien ne correspond.</div>';
+    ? '<div class="empty mute">Ta collection est vide pour l’instant.</div>'
+    : (section('Cartes', cardsL) + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
 }
+const setOf = (i) => cards[i.id]?.set?.name || i.setName || '';
+const rarOf = (i) => i.kind === 'carte' ? (cards[i.id]?.rarity || i.rarity || '') : (i.type || '');
+$('#fSet').addEventListener('change', (e) => { fSet = e.target.value; render(); });
+$('#fRar').addEventListener('change', (e) => { fRar = e.target.value; render(); });
+$('#fSort').addEventListener('change', (e) => { sortBy = e.target.value; render(); });
+$('#refresh').addEventListener('click', async () => {
+  const b = $('#refresh');
+  if (b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith('tcg')).forEach((k) => localStorage.removeItem(k));
+  } catch (e) {}
+  for (const k in cards) delete cards[k];
+  await loadItems();
+  await Promise.all([resolveAll(), loadThumbs()]);
+  b.classList.remove('busy');
+});
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
 $('#q').addEventListener('input', (e) => { q = e.target.value; render(); });
 $('#grid').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) openDetail(b.dataset.id); });
@@ -325,7 +367,10 @@ async function openDetail(id) {
       ? '<div class="prices"><div><b>' + eur(m.price) + '</b><span class="mute">' + esc(m.date ? 'Relevé le ' + new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Cote saisie') + '</span></div></div>'
       : '<div class="prices"><div><b>' + money(it.msrp) + '</b><span class="mute">' + (it.msrp ? 'Valeur retenue : MSRP, tant qu’aucune cote n’est saisie' : 'Pas encore de cote') + '</span></div></div>';
   }
-  const cmUrl = it.cardmarketUrl || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent((it.name || '') + (isCard && it.localId ? ' ' + it.localId : ''));
+  // Filtres Cardmarket : langue française (2), état Near Mint minimum (2)
+  const cmFilters = 'language=2' + (isCard ? '&minCondition=2' : '');
+  const cmUrl = it.cardmarketUrl || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent((it.name || '') + (isCard && it.localId ? ' ' + it.localId : '')) + '&' + cmFilters;
+  const cmDirect = it.cardmarketId ? 'https://www.cardmarket.com/fr/Pokemon/Products?idProduct=' + encodeURIComponent(it.cardmarketId) + '&' + cmFilters : '';
 
   const info = isCard
     ? rows([['Extension', c?.set?.name || it.setName], ['Numéro', num], ['Rareté', c?.rarity || it.rarity], ['Illustrateur', c?.illustrator], ['Type', (c?.types || []).join(', ')], ['PV', c?.hp]])
@@ -353,7 +398,7 @@ async function openDetail(id) {
       '</div>' +
     '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
-    '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
+    '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>' + (cmDirect ? ' · <a href="' + esc(cmDirect) + '" target="_blank" rel="noopener">Lien direct (test)</a>' : '') + '</p></section>';
   show($('#detail'), true);
   $('#detail').scrollTop = 0;
   document.body.style.overflow = 'hidden';
@@ -383,6 +428,7 @@ const num = (v) => { v = v.trim().replace(/\s/g, '').replace(',', '.'); return v
 function edited() {
   const it = current, isCard = it.kind === 'carte';
   const upd = { ...it, condition: $('#fEtat').value, pricePaid: num($('#fPrix').value), quantity: Math.max(1, Math.round(num($('#fQty').value) || 1)), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
+  delete upd._pos;
   if (isCard) upd.graded = $('#fGrade').value.trim();
   else {
     upd.seal = $('#fGrade').value.trim();
@@ -438,7 +484,7 @@ async function copyEdit() {
   catch (e) { $('#copyMsg').textContent = text; }
 }
 // Image TCGdex absente ou cassée : on bascule sur l'image de secours (TCGplayer)
-document.addEventListener('error', (e) => { const t = e.target; if (t.tagName !== 'IMG' || !t.dataset.fb) return; const [next, ...rest] = t.dataset.fb.split('|'); t.dataset.fb = rest.join('|'); t.src = next; }, true);
+document.addEventListener('error', (e) => { const t = e.target; if (t.tagName !== 'IMG') return; if (!t.dataset.fb) { t.style.visibility = 'hidden'; return; } const [next, ...rest] = t.dataset.fb.split('|'); t.dataset.fb = rest.join('|'); t.src = next; }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#detail').classList.contains('hide')) closeDetail(); });
 
 init();
