@@ -117,7 +117,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
 const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
-let keys = null, priv = null, items = [], tab = 'tout', q = '';
+let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null;
+const REPO = 'Akyznn/cartes';
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -168,6 +169,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
     return;
   }
   $('#pw').value = '';
+  try { const t = localStorage.getItem('gh'); if (t) token = td.decode(await Vault.open(priv, JSON.parse(t))); } catch (e) { token = null; }
   await loadItems();
   show($('#lock'), false); show($('#app'), true);
   resolveAll();
@@ -308,8 +310,13 @@ async function openDetail(id) {
       '<label>Prix payé (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
       '<label>Langue<input id="fLang" value="' + esc(it.lang || '') + '"></label>' +
       '<label>' + (isCard ? 'Gradée' : 'Blister') + '<input id="fGrade" value="' + esc(isCard ? it.graded || '' : it.seal || '') + '"></label>' +
+      (isCard ? '' : '<label>Cote Cardmarket (€)<input id="fCote" inputmode="decimal" value="' + esc(it.cardmarket?.price ?? '') + '"></label><span></span>') +
       '<label class="full">Notes<textarea id="fNotes" rows="2">' + esc(it.notes || '') + '</textarea></label>' +
-      '<div class="full" style="display:flex;flex-direction:column;gap:6px"><button class="pri" id="copyEdit">Copier les modifs pour Claude</button><span class="mute" id="copyMsg">Pour enregistrer, colle le texte copié dans la conversation avec Claude.</span></div>' +
+      '<div class="full" style="display:flex;flex-direction:column;gap:8px">' + (token
+        ? '<button class="pri" id="save">Enregistrer</button><span class="mute" id="copyMsg"></span><button id="logout" style="align-self:flex-start;height:36px;font-size:14px">Déconnecter GitHub</button>'
+        : '<button class="pri" id="copyEdit">Copier les modifs pour Claude</button><span class="mute" id="copyMsg">Pour enregistrer directement depuis l’app, connecte GitHub ci-dessous.</span>' +
+          '<details><summary class="mute">Connecter GitHub</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Jeton GitHub"><button id="saveTok">Enregistrer le jeton</button><span class="err" id="tokMsg"></span></div></details>') +
+      '</div>' +
     '</div></section>' +
     (it.photos?.length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + it.photos.map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
     '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
@@ -318,7 +325,8 @@ async function openDetail(id) {
   document.body.style.overflow = 'hidden';
 
   $('#back').addEventListener('click', closeDetail);
-  $('#copyEdit').addEventListener('click', copyEdit);
+  if (token) { $('#save').addEventListener('click', saveEdit); $('#logout').addEventListener('click', () => { try { localStorage.removeItem('gh'); } catch (e) {} token = null; openDetail(current.id); }); }
+  else { $('#copyEdit').addEventListener('click', copyEdit); $('#saveTok').addEventListener('click', saveToken); }
   if (it.photos?.length) {
     const slots = [...$('#photos').children];
     it.photos.forEach(async (pid, n) => {
@@ -336,11 +344,60 @@ function closeDetail() {
   document.body.style.overflow = '';
   photoUrls.forEach(URL.revokeObjectURL); photoUrls = [];
 }
-async function copyEdit() {
+const num = (v) => { v = v.trim().replace(/\s/g, '').replace(',', '.'); return v === '' || isNaN(Number(v)) ? null : Number(v); };
+function edited() {
   const it = current, isCard = it.kind === 'carte';
-  const prix = $('#fPrix').value.trim().replace(',', '.');
-  const upd = { ...it, condition: $('#fEtat').value, pricePaid: prix === '' ? null : Number(prix), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
-  if (isCard) upd.graded = $('#fGrade').value.trim(); else upd.seal = $('#fGrade').value.trim();
+  const upd = { ...it, condition: $('#fEtat').value, pricePaid: num($('#fPrix').value), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
+  if (isCard) upd.graded = $('#fGrade').value.trim();
+  else {
+    upd.seal = $('#fGrade').value.trim();
+    const cote = num($('#fCote').value);
+    if (cote !== (it.cardmarket?.price ?? null)) upd.cardmarket = { ...(it.cardmarket || {}), price: cote, date: new Date().toLocaleDateString('sv-SE') };
+  }
+  return upd;
+}
+async function gh(path, opt = {}) {
+  const r = await fetch('https://api.github.com/repos/' + REPO + path, { ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.headers || {}) } });
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  return r.json();
+}
+async function saveEdit() {
+  const btn = $('#save'), msg = $('#copyMsg');
+  const upd = edited();
+  btn.disabled = true; btn.textContent = 'Enregistrement…'; msg.textContent = '';
+  try {
+    const path = '/contents/data/items/' + upd.id + '.json';
+    const cur = await gh(path + '?ref=main');
+    const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd)));
+    await gh(path, { method: 'PUT', body: JSON.stringify({ message: 'Mise à jour d’une fiche', content: btoa(JSON.stringify(box)), sha: cur.sha, branch: 'main' }) });
+    items[items.findIndex((i) => i.id === upd.id)] = upd; current = upd;
+    render();
+    btn.textContent = 'Enregistré ✓';
+    msg.textContent = 'Sauvegardé sur GitHub. Le site public se met à jour en une minute environ.';
+  } catch (e) {
+    btn.textContent = 'Enregistrer';
+    msg.textContent = 'Échec (' + e.message + '). Si ton jeton a expiré, déconnecte-le et ajoutes-en un nouveau.';
+  }
+  btn.disabled = false;
+}
+async function saveToken() {
+  const t = $('#tok').value.trim(), m = $('#tokMsg');
+  if (!t) return;
+  m.textContent = 'Vérification…';
+  token = t;
+  try {
+    const repo = await gh('');
+    if (!repo.permissions?.push) throw new Error('pas de droit d’écriture');
+    localStorage.setItem('gh', JSON.stringify(await Vault.seal(keys, new TextEncoder().encode(t))));
+    openDetail(current.id);
+  } catch (e) {
+    token = null;
+    m.textContent = 'Jeton refusé (' + e.message + ').';
+  }
+}
+async function copyEdit() {
+  const it = current;
+  const upd = edited();
   const text = 'Mise à jour de la fiche ' + it.id + ' :\n' + JSON.stringify(upd);
   try { await navigator.clipboard.writeText(text); $('#copyMsg').textContent = 'Copié ✓ Colle-le maintenant dans la conversation avec Claude.'; }
   catch (e) { $('#copyMsg').textContent = text; }
