@@ -187,6 +187,7 @@ body:not(.guest) .guestonly{display:none!important}
 .bar i::after{content:'';display:block;height:100%;width:var(--w);background:var(--acc);border-radius:3px}
 .bar span:last-of-type{color:var(--mute);white-space:nowrap}
 .top{display:flex;flex-direction:column;gap:6px}
+.btnlink{display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;text-align:center;font-size:15px}
 .top button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;height:auto;min-height:44px;padding:8px 12px;background:var(--card);border:0;border-radius:12px;text-align:left}
 .top button b{font-weight:600}.top button em{font-style:normal;color:var(--acc);font-weight:600}
 </style>
@@ -201,7 +202,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612152337'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612152346'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -539,7 +540,9 @@ async function openDetail(id) {
       '</div>' +
     '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
-    (isCard ? '<button id="mkLabel">Créer une étiquette</button>' : '') +
+    (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
+      '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a></div>' +
+      '<p class="mute" style="margin:0;font-size:13px">Le tag NFC ouvre la même fiche publique que le QR code de l’étiquette. Il faut l’app gratuite <a href="https://apps.apple.com/app/nfc-helper/id6472720100" target="_blank" rel="noopener">NFC Helper</a>.</p></div>' : '') +
     '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>' + (cmDirect ? ' · <a href="' + esc(cmDirect) + '" target="_blank" rel="noopener">Lien direct (test)</a>' : '') + '</p></section>';
   show($('#detail'), true);
   $('#detail').scrollTop = 0;
