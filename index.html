@@ -77,8 +77,8 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 <section id="app" class="wrap hide">
   <header>
     <h1>Ma collection</h1>
-    <div style="display:flex;gap:8px"><button id="refresh" aria-label="Actualiser les données" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
-    <button id="lockNow" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button></div>
+    <div style="display:flex;gap:8px"><button id="openSettings" class="owner" aria-label="Partage et réglages" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button><button id="refresh" aria-label="Actualiser les données" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button id="lockNow" class="owner" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button></div>
   </header>
   <div class="tools">
     <input id="q" type="search" placeholder="Nom, extension, illustrateur…" aria-label="Rechercher">
@@ -88,7 +88,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
   </div>
   <div id="update" class="hide" style="display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 14px;margin-top:16px"><span style="font-size:14px">Une nouvelle version de l’app est disponible.</span><button class="pri" id="updBtn" style="height:40px">Mettre à jour</button></div>
   <div id="grid"></div>
-  <p class="mute" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
+  <p class="mute owner" style="margin-top:28px">Pour ajouter une carte ou un produit, envoie le nom, le numéro et tes photos à Claude.</p>
 </section>
 
 <style>
@@ -115,6 +115,33 @@ h3{font-family:Inter,sans-serif;font-size:13px;font-weight:600;letter-spacing:.0
 .photos img{width:100%;border-radius:12px;display:block}
 a{color:var(--acc)}
 </style>
+<style>
+body.guest .owner{display:none!important}
+body:not(.guest) .guestonly{display:none!important}
+#settings{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:6}
+#settings .wrap{display:flex;flex-direction:column;gap:18px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.glist{display:flex;flex-direction:column;gap:8px}
+.glist div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px}
+</style>
+<div id="settings" class="hide" role="dialog" aria-modal="true" aria-label="Partage et réglages"><div class="wrap">
+  <button class="back" id="setBack">‹ Collection</button>
+  <h2 style="font-size:28px">Partage et réglages</h2>
+  <p class="err" id="setNoTok"></p>
+  <section class="stack"><h3>PARTAGER MA COLLECTION</h3>
+    <p class="mute" style="margin:0">Crée un lien pour un ami : il verra ta collection en lecture seule (sans tes prix payés ni tes notes), sans mot de passe et sans pouvoir rien modifier. Le secret est dans le lien lui-même et n’est jamais envoyé au serveur.</p>
+    <label class="mute" style="font-size:13px">Pour qui ?<input id="gName" placeholder="Prénom de ton ami"></label>
+    <button class="pri" id="gCreate">Créer un lien de partage</button>
+    <div id="gOut" class="hide stack"><input id="gLink" readonly aria-label="Lien de partage"><button id="gCopy">Copier le lien</button><span class="mute" id="gMsg"></span></div>
+    <div class="glist" id="gList"></div>
+  </section>
+  <section class="stack"><h3>CHANGER MON MOT DE PASSE</h3>
+    <input id="np1" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe">
+    <input id="np2" type="password" autocomplete="new-password" placeholder="Confirme le nouveau mot de passe" aria-label="Confirmation">
+    <button id="npSave">Changer le mot de passe</button><span class="mute" id="npMsg"></span>
+  </section>
+</div></div>
+
 <div id="detail" class="hide" role="dialog" aria-modal="true" aria-label="Fiche"><div class="wrap" id="detailBody"></div></div>
 
 <style>
@@ -145,9 +172,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
 const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
-let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
+let pk8 = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612151543'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612151550'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -157,7 +184,24 @@ const show = (el, on) => el.classList.toggle('hide', !on);
 async function init() {
   try {
     const r = await fetch('keys.json', { cache: 'no-store' });
-    if (r.ok) { keys = await r.json(); mode('unlock'); return; }
+    if (r.ok) {
+      keys = await r.json();
+      const g = location.hash.match(/^#g=([\w-]+)\.([\w-]+)$/);
+      if (g) {
+        try {
+          const w = keys.guests?.[g[1]];
+          if (!w) throw new Error('révoqué');
+          priv = await Vault.importPriv(await Vault.unwrap(w, g[2]));
+          guest = true; document.body.classList.add('guest');
+          $('#app h1').textContent = 'Collection partagée';
+          await loadItems();
+          show($('#lock'), false); show($('#app'), true);
+          resolveAll(); loadThumbs(); checkVersion();
+          return;
+        } catch (e) { mode('unlock'); $('#lockErr').textContent = 'Ce lien de partage n’est plus valide.'; return; }
+      }
+      mode('unlock'); return;
+    }
   } catch (e) {}
   mode('setup');
 }
@@ -191,7 +235,8 @@ $('#lockForm').addEventListener('submit', async (e) => {
   }
   $('#lockBtn').disabled = true; $('#lockBtn').textContent = 'Déverrouillage…';
   try {
-    priv = await Vault.unlock(keys, pw);
+    pk8 = await Vault.unwrap(keys.priv, pw);
+    priv = await Vault.importPriv(pk8);
   } catch (x) {
     err.textContent = 'Mot de passe incorrect.';
     $('#lockBtn').disabled = false; $('#lockBtn').textContent = 'Déverrouiller';
@@ -442,7 +487,8 @@ async function openDetail(id) {
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
     '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
-    '<section><h3>MON EXEMPLAIRE</h3><div class="form">' +
+    '<section class="guestonly"><h3>EXEMPLAIRE</h3>' + rows([['État', it.condition], ['Langue', it.lang], [isCard ? 'Gradée' : 'Blister', isCard ? it.graded : it.seal], ['Quantité', qty(it) > 1 ? '×' + qty(it) : '']]) + '</section>' +
+    '<section class="owner"><h3>MON EXEMPLAIRE</h3><div class="form">' +
       '<label>État<select id="fEtat">' + ETATS.map((e) => '<option' + (e === (it.condition || '') ? ' selected' : '') + '>' + esc(e) + '</option>').join('') + '</select></label>' +
       '<label>Prix payé à l’unité (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
       '<label>Langue<input id="fLang" value="' + esc(it.lang || '') + '"></label>' +
@@ -631,6 +677,58 @@ async function askGyro() {
     else $('#hcHint').textContent = 'Gyroscope refusé : tu peux toujours bouger la carte au doigt';
   } catch (e) { $('#hcHint').textContent = 'Gyroscope indisponible : bouge la carte au doigt'; }
 }
+
+/* ---------- Partage et réglages ---------- */
+async function saveKeys(next, label) {
+  const cur = await gh('/contents/keys.json?ref=main');
+  await gh('/contents/keys.json', { method: 'PUT', body: JSON.stringify({ message: label, content: btoa(unescape(encodeURIComponent(JSON.stringify(next)))), sha: cur.sha, branch: 'main' }) });
+  keys = next;
+}
+function renderGuests() {
+  const g = keys.guests || {};
+  $('#gList').innerHTML = Object.entries(g).map(([id, w]) => '<div><span>' + esc(w.name || 'Sans nom') + ' <span class="mute">· ' + esc(w.created || '') + '</span></span><button data-revoke="' + esc(id) + '" style="height:38px">Révoquer</button></div>').join('');
+}
+$('#openSettings').addEventListener('click', () => {
+  $('#setNoTok').textContent = token ? '' : 'Connecte d’abord GitHub (dans une fiche, « Connecter GitHub ») : ces réglages s’enregistrent dans ton repo.';
+  show($('#gOut'), false); renderGuests(); show($('#settings'), true);
+});
+$('#setBack').addEventListener('click', () => show($('#settings'), false));
+$('#gCreate').addEventListener('click', async () => {
+  if (!token || !pk8) return;
+  const b = $('#gCreate'); b.disabled = true; b.textContent = 'Création…';
+  try {
+    const id = Vault.randomSecret().slice(0, 8), secret = Vault.randomSecret();
+    const w = { ...(await Vault.wrap(pk8, secret, 100000)), name: $('#gName').value.trim(), created: new Date().toLocaleDateString('fr-FR') };
+    await saveKeys({ ...keys, guests: { ...(keys.guests || {}), [id]: w } }, 'Ajoute un accès en lecture');
+    $('#gLink').value = location.origin + location.pathname + '#g=' + id + '.' + secret;
+    $('#gMsg').textContent = 'Le lien marchera d’ici quelques minutes, le temps que GitHub publie la mise à jour.';
+    show($('#gOut'), true); $('#gName').value = ''; renderGuests();
+  } catch (e) { $('#gMsg').textContent = 'Échec (' + e.message + ').'; show($('#gOut'), true); }
+  b.disabled = false; b.textContent = 'Créer un lien de partage';
+});
+$('#gCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#gLink').value); $('#gCopy').textContent = 'Copié ✓'; } catch (e) { $('#gLink').select(); } });
+$('#gList').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-revoke]')?.dataset.revoke;
+  if (!id || !token) return;
+  e.target.disabled = true; e.target.textContent = 'Révocation…';
+  try {
+    const g = { ...(keys.guests || {}) }; delete g[id];
+    await saveKeys({ ...keys, guests: g }, 'Retire un accès en lecture');
+    renderGuests();
+  } catch (x) { e.target.textContent = 'Échec'; }
+});
+$('#npSave').addEventListener('click', async () => {
+  const a = $('#np1').value, m = $('#npMsg');
+  if (!token || !pk8) return;
+  if (a.length < 12) { m.textContent = 'Au moins 12 caractères.'; return; }
+  if (a !== $('#np2').value) { m.textContent = 'Les deux mots de passe ne correspondent pas.'; return; }
+  m.textContent = 'Enregistrement…';
+  try {
+    await saveKeys({ ...keys, priv: await Vault.wrap(pk8, a) }, 'Change le mot de passe');
+    $('#np1').value = $('#np2').value = '';
+    m.textContent = 'Mot de passe changé. Pendant quelques minutes, le temps que GitHub publie, l’ancien peut encore être demandé.';
+  } catch (e) { m.textContent = 'Échec (' + e.message + ').'; }
+});
 
 init();
 }

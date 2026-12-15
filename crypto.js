@@ -46,6 +46,19 @@ const Vault = (() => {
     return C.importKey('pkcs8', pk8, CURVE, false, ['deriveBits']);
   }
 
+  // Clé privée brute (pkcs8) protégée par un secret : mot de passe du propriétaire ou secret d'un lien de partage
+  async function wrap(pk8, secret, iter = ITER) {
+    const salt = rand(16), iv = rand(12);
+    const ct = await C.encrypt({ name: 'AES-GCM', iv }, await pwKey(secret, salt, iter), pk8);
+    return { kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+  }
+  async function unwrap(w, secret) {
+    const k = await pwKey(secret, unb64(w.salt), w.iter);
+    return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: unb64(w.iv) }, k, unb64(w.ct)));
+  }
+  const importPriv = (pk8) => C.importKey('pkcs8', pk8, CURVE, false, ['deriveBits']);
+  const randomSecret = () => b64(rand(18)).replace(/\+/g, '-').replace(/\//g, '_');
+
   // Chiffre des octets pour le coffre (même format que tools/ajout.py)
   async function seal(keys, bytes) {
     const pub = await C.importKey('raw', unb64(keys.pub), CURVE, false, []);
@@ -60,6 +73,6 @@ const Vault = (() => {
     return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await boxKey(priv, epk), unb64(box.ct)));
   }
 
-  return { create, unlock, seal, open, b64, unb64 };
+  return { create, unlock, seal, open, wrap, unwrap, importPriv, randomSecret, b64, unb64 };
 })();
 if (typeof module !== 'undefined') module.exports = Vault;
