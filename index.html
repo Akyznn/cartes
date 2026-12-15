@@ -145,7 +145,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612151513'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612151529'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -216,7 +216,15 @@ async function openJSON(path) {
 async function loadItems() {
   let man = { items: [] };
   try { man = await (await fetch('data/manifest.json', { cache: 'no-store' })).json(); } catch (e) {}
-  const res = await Promise.all(man.items.map((id) => openJSON('data/items/' + id + '.json?' + Date.now()).catch(() => null)));
+  const res = await Promise.all(man.items.map(async (id) => {
+    const remote = await openJSON('data/items/' + id + '.json?' + Date.now()).catch(() => null);
+    // Le site GitHub met quelques minutes à publier une modification : en attendant, on garde la version enregistrée ici
+    let local = null;
+    try { const b = localStorage.getItem('pend:' + id); if (b) local = JSON.parse(td.decode(await Vault.open(priv, JSON.parse(b)))); } catch (e) {}
+    if (local && (!remote || (local.updatedAt || 0) > (remote.updatedAt || 0))) return local;
+    if (local) try { localStorage.removeItem('pend:' + id); } catch (e) {}
+    return remote;
+  }));
   res.forEach((it, n) => { if (it) it._pos = n; });
   items = res.filter(Boolean);
   render();
@@ -500,8 +508,10 @@ async function saveEdit() {
   try {
     const path = '/contents/data/items/' + upd.id + '.json';
     const cur = await gh(path + '?ref=main');
+    upd.updatedAt = Date.now();
     const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd)));
     await gh(path, { method: 'PUT', body: JSON.stringify({ message: 'Mise à jour d’une fiche', content: btoa(JSON.stringify(box)), sha: cur.sha, branch: 'main' }) });
+    try { localStorage.setItem('pend:' + upd.id, JSON.stringify(box)); } catch (e) {}
     items[items.findIndex((i) => i.id === upd.id)] = upd; current = upd;
     render();
     btn.textContent = 'Enregistré ✓';
