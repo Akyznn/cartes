@@ -152,6 +152,15 @@ body:not(.guest) .guestonly{display:none!important}
     <div id="gOut" class="hide stack"><input id="gLink" readonly aria-label="Lien de partage"><button id="gCopy">Copier le lien</button><span class="mute" id="gMsg"></span></div>
     <div class="glist" id="gList"></div>
   </section>
+  <section class="stack"><h3>SAUVEGARDE</h3>
+    <p class="mute" style="margin:0" id="bkLast"></p>
+    <p class="mute" style="margin:0;font-size:14px"><b style="color:var(--ink)">Sauvegarde complète chiffrée</b> : une copie à l’identique de toute l’app et de tes données, encore chiffrées. Elle sert à tout republier ailleurs en cas de problème, et il te faudra ton mot de passe pour l’ouvrir.</p>
+    <button class="pri" id="bkFull">Créer la sauvegarde complète</button>
+    <p class="mute" style="margin:8px 0 0;font-size:14px"><b style="color:var(--ink)">Export lisible</b> : un tableau de tes cartes et produits (pour Excel ou Numbers) et tes scans et photos en JPEG. Il se lit sans l’app et sans mot de passe : garde-le dans un endroit privé.</p>
+    <label class="chk"><input type="checkbox" id="bkPhotos" checked> Inclure les scans et photos</label>
+    <button id="bkRead">Créer l’export lisible</button>
+    <span class="mute" id="bkMsg" style="font-size:13px"></span>
+  </section>
   <section class="stack"><h3>CHANGER MON MOT DE PASSE</h3>
     <input id="np1" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe">
     <input id="np2" type="password" autocomplete="new-password" placeholder="Confirme le nouveau mot de passe" aria-label="Confirmation">
@@ -225,6 +234,7 @@ body:not(.guest) .guestonly{display:none!important}
 <script src="crypto.js"></script>
 <script src="holo.js"></script>
 <script src="scan.js"></script>
+<script src="zip.js"></script>
 <script>
 {
 const $ = (s) => document.querySelector(s);
@@ -234,7 +244,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161203'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161547'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -632,6 +642,129 @@ async function openDetail(id) {
     $('#photos').addEventListener('click', (e) => { const im = e.target.closest('img'); if (im) Scan.zoom(im.src, im.alt); });
   }
 }
+/* ---------- Sauvegarde et export ---------- */
+const RESTORE_TXT = `SAUVEGARDE DE MA COLLECTION POKÉMON
+=====================================
+
+Ce dossier est une copie complète du repo GitHub ${REPO} (l'app + tes données).
+Les fiches, scans et photos y sont CHIFFRÉS : il faut ton mot de passe pour les lire.
+
+POUR TOUT REMETTRE EN LIGNE
+1. Sur github.com, crée un nouveau repo public (ou vide l'ancien s'il existe encore).
+2. Sur un ordinateur, décompresse ce zip, puis dans le repo : « Add file » > « Upload files »,
+   et glisse TOUT le contenu du dossier (keys.json, index.html, le dossier data, etc.).
+3. Dans le repo : Settings > Pages > « Deploy from a branch » > main / (root) > Save.
+4. Si le nom du repo a changé, remplace « ${REPO} » par le nouveau nom dans index.html
+   (ligne « const REPO = ») pour pouvoir enregistrer depuis l'app.
+5. Ouvre l'adresse GitHub Pages indiquée et déverrouille avec ton mot de passe habituel.
+   Les liens de partage déjà envoyés pointent vers l'ancienne adresse.
+
+Tu peux aussi simplement confier ce zip à Claude en lui demandant de restaurer la collection.
+`;
+const READ_TXT = `EXPORT LISIBLE DE MA COLLECTION POKÉMON
+=========================================
+
+collection.csv   : une ligne par carte ou produit (s'ouvre dans Excel, Numbers ou Google Sheets).
+collection.json  : toutes les fiches complètes, champ par champ (format réutilisable par un programme).
+photos/          : scans et photos, en clair, nommés d'après la carte.
+
+Ce fichier n'est PAS chiffré : garde-le dans un endroit privé.
+Pour remettre l'app en ligne, utilise plutôt la « sauvegarde complète chiffrée ».
+`;
+const stamp = () => new Date().toISOString().slice(0, 10);
+let bkReady = null;   // fichier prêt : le 2e appui l'envoie (iOS exige un appui pour partager)
+function bkLast() {
+  let t = null; try { t = Number(localStorage.getItem('bkLast')); } catch (e) {}
+  const days = t ? Math.floor((Date.now() - t) / 864e5) : null;
+  $('#bkLast').textContent = t ? 'Dernière sauvegarde sur cet appareil : ' + (days === 0 ? 'aujourd’hui' : days === 1 ? 'hier' : 'il y a ' + days + ' jours') + '.' : 'Aucune sauvegarde faite depuis cet appareil.';
+}
+async function sendFile(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+const mo = (n) => (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
+async function backup(kind) {
+  const btn = $(kind === 'full' ? '#bkFull' : '#bkRead'), other = $(kind === 'full' ? '#bkRead' : '#bkFull'), msg = $('#bkMsg');
+  const label = kind === 'full' ? 'Créer la sauvegarde complète' : 'Créer l’export lisible';
+  if (bkReady?.kind === kind) {
+    const ok = await sendFile(bkReady.blob, bkReady.name);
+    if (ok) { try { localStorage.setItem('bkLast', String(Date.now())); } catch (e) {} bkLast(); msg.textContent = 'Fichier envoyé ✓ Range-le hors de GitHub (Fichiers, iCloud Drive, ordinateur…).'; }
+    bkReady = null; btn.textContent = label; return;
+  }
+  bkReady = null; btn.disabled = other.disabled = true;
+  try {
+    const files = [];
+    if (kind === 'full') {
+      // version exacte du repo : dernier commit, liste de tous ses fichiers, puis chaque fichier à ce commit
+      msg.textContent = 'Lecture de la liste des fichiers…';
+      const head = token ? await gh('/commits/main') : await (await fetch('https://api.github.com/repos/' + REPO + '/commits/main', { cache: 'no-store' })).json();
+      const tree = token ? await gh('/git/trees/' + head.sha + '?recursive=1') : await (await fetch('https://api.github.com/repos/' + REPO + '/git/trees/' + head.sha + '?recursive=1')).json();
+      if (tree.truncated) throw new Error('liste de fichiers trop longue');
+      const blobs = [...new Map(tree.tree.filter((f) => f.type === 'blob').map((f) => [f.path, f])).values()];
+      let done = 0, size = 0;
+      const pool = [...blobs], work = async () => {
+        while (pool.length) {
+          const f = pool.shift();
+          const r = await fetch('https://raw.githubusercontent.com/' + REPO + '/' + head.sha + '/' + f.path.split('/').map(encodeURIComponent).join('/'));
+          if (!r.ok) throw new Error(f.path + ' (' + r.status + ')');
+          const data = new Uint8Array(await r.arrayBuffer());
+          files.push({ name: 'cartes/' + f.path, data }); size += data.length;
+          msg.textContent = 'Copie des fichiers : ' + (++done) + ' / ' + blobs.length + ' (' + mo(size) + ')';
+        }
+      };
+      await Promise.all([work(), work(), work(), work()]);
+      files.sort((a, b) => a.name.localeCompare(b.name));
+      files.unshift({ name: 'cartes/RESTAURATION.txt', data: RESTORE_TXT + '\nSauvegarde du ' + new Date().toLocaleString('fr-FR') + ', commit ' + head.sha + '\n' });
+      bkReady = { kind, blob: Zip.make(files), name: 'sauvegarde-cartes-' + stamp() + '.zip' };
+    } else {
+      msg.textContent = 'Préparation du tableau…';
+      const clean2 = (it) => { const o = { ...it }; delete o._pos; return o; };
+      const list = items.map(clean2);
+      const cols = [
+        ['Type', (i) => i.kind === 'carte' ? 'Carte' : 'Scellé'], ['Nom', (i) => i.name], ['Extension', (i) => setOf(i)],
+        ['Numéro', (i) => i.kind === 'carte' ? (cards[i.id]?.localId || i.localId || '') : ''], ['Rareté / type', (i) => rarOf(i)],
+        ['Langue', (i) => i.lang], ['État', (i) => i.condition], ['Gradée', (i) => i.graded], ['Quantité', (i) => qty(i)],
+        ['Prix payé (€)', (i) => i.pricePaid], ['Cote actuelle (€)', (i) => value(i)], ['Valeur totale (€)', (i) => value(i) != null ? value(i) * qty(i) : ''],
+        ['Notes', (i) => i.notes], ['Scan recto', (i) => i.scans?.recto ? 'oui' : ''], ['Scan verso', (i) => i.scans?.verso ? 'oui' : ''],
+        ['ID TCGdex', (i) => i.tcgdexId || cards[i.id]?.id], ['ID Cardmarket', (i) => i.cardmarketId], ['ID fiche', (i) => i.id],
+      ];
+      const cell = (v) => { if (v == null) return ''; if (typeof v === 'number') return String(v).replace('.', ','); const t = String(v); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+      const csv = '﻿' + [cols.map((c) => c[0]).join(';'), ...items.map((i) => cols.map((c) => cell(c[1](i))).join(';'))].join('\r\n');
+      files.push({ name: 'collection/LISEZ-MOI.txt', data: READ_TXT + '\nExport du ' + new Date().toLocaleString('fr-FR') + ' : ' + items.length + ' fiches.\n' },
+        { name: 'collection/collection.csv', data: csv }, { name: 'collection/collection.json', data: JSON.stringify(list, null, 2) });
+      if ($('#bkPhotos').checked) {
+        const jobs = [];
+        for (const it of items) {
+          const base = fileName(it.name + (it.kind === 'carte' && (cards[it.id]?.localId || it.localId) ? '-' + (cards[it.id]?.localId || it.localId) : '')) + '-' + it.id.slice(0, 4);
+          for (const k of ['recto', 'verso']) if (it.scans?.[k]) jobs.push([it.scans[k], base + '-scan-' + k]);
+          (it.photos || []).forEach((p, n) => jobs.push([p, base + '-photo-' + (n + 1)]));
+        }
+        let n = 0, size = 0;
+        for (const [pid, nm] of jobs) {
+          try {
+            const data = await photoData(pid); size += data.length;
+            files.push({ name: 'collection/photos/' + nm + '.' + Scan.mime(data).split('/')[1].replace('jpeg', 'jpg'), data });
+          } catch (e) { files.push({ name: 'collection/photos/' + nm + '-ILLISIBLE.txt', data: 'Photo ' + pid + ' introuvable ou illisible.' }); }
+          msg.textContent = 'Déchiffrement des photos : ' + (++n) + ' / ' + jobs.length + ' (' + mo(size) + ')';
+        }
+      }
+      bkReady = { kind, blob: Zip.make(files), name: 'export-collection-' + stamp() + '.zip' };
+    }
+    btn.textContent = 'Fichier prêt (' + mo(bkReady.blob.size) + ') : appuie pour l’enregistrer';
+    msg.textContent = 'Choisis « Enregistrer dans Fichiers » (iCloud Drive, ou ton ordinateur) dans le menu qui va s’ouvrir.';
+  } catch (e) {
+    bkReady = null; btn.textContent = label; msg.textContent = 'Échec : ' + e.message + '. Réessaie dans un instant.';
+  }
+  btn.disabled = other.disabled = false;
+}
+$('#bkFull').addEventListener('click', () => backup('full'));
+$('#bkRead').addEventListener('click', () => backup('read'));
+
 /* ---------- Centrage ---------- */
 const centAuto = {};   // mesures automatiques de la session, par scan
 async function centOf(it, side) {
@@ -1164,7 +1297,7 @@ function confirmLogout() {
   return false;
 }
 $('#openSettings').addEventListener('click', () => {
-  renderGh();
+  renderGh(); bkLast();
   show($('#gOut'), false); renderGuests(); show($('#settings'), true);
 });
 $('#setBack').addEventListener('click', () => show($('#settings'), false));
