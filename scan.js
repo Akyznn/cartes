@@ -12,11 +12,35 @@ const Scan = (() => {
 #zoom img{max-width:100%;max-height:100vh;object-fit:contain;transition:max-width .2s}
 #zoom.big{align-items:flex-start;justify-content:flex-start}#zoom.big img{max-width:none;max-height:none;width:220%}
 #zoom .x{position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:12px;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:22px;padding:0;cursor:pointer}
-#crop{position:fixed;inset:0;z-index:30;background:rgba(10,11,14,.96);overflow-y:auto}
+#crop{position:fixed;inset:0;z-index:30;background:#0b0c10;overflow-y:auto}
 #crop .cw{max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:12px}
 #crop .cimg{display:grid;place-items:center;background:repeating-conic-gradient(#1b1e26 0 25%,#232733 0 50%) 0 0/18px 18px;border-radius:12px;padding:12px;min-height:200px}
 #crop .cimg img{max-width:100%;max-height:58vh;display:block;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 #crop .cb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cent{display:flex;flex-direction:column;gap:10px;background:var(--card);border-radius:14px;padding:14px}
+.crow{display:grid;grid-template-columns:52px 1fr 1fr;gap:8px 12px;align-items:center;font-size:14px}
+.crow span{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:12px}.crow em{font-style:normal;color:var(--ink);font-size:15px;font-weight:600}
+.crow small{grid-column:1/-1;font-size:12px}
+.cbar{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#7ee0a1 0 10%,#e8c45a 10% 30%,#ff9b8a 30%);overflow:visible}
+.cbar i{position:absolute;top:-3px;width:3px;height:12px;border-radius:2px;background:var(--ink);transform:translateX(-1px)}
+.cgr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cgr div{display:flex;flex-direction:column;gap:2px;background:#232733;border-radius:10px;padding:10px}
+.cgr b{font-family:'Space Grotesk',sans-serif;font-size:19px;color:var(--acc)}.cgr small{font-size:11.5px}.cgr span{font-size:12px}
+#cadj{position:fixed;inset:0;z-index:30;background:#0b0c10;overflow-y:auto}
+#cadj .cw{max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:12px}
+#cadj .ctop{text-align:center;font-size:16px}
+#cadj .cbox{position:relative;align-self:center;width:min(100%,380px);touch-action:none;user-select:none;-webkit-user-select:none}
+#cadj .cbox img{width:100%;display:block;pointer-events:none}
+#cadj .ln{position:absolute;background:transparent}
+#cadj .ln::after{content:'';position:absolute;background:#F5C542;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+#cadj .ln[data-s=g],#cadj .ln[data-s=d]{top:0;bottom:0;width:28px;cursor:ew-resize}#cadj .ln[data-s=g]{margin-left:-14px}#cadj .ln[data-s=d]{margin-right:-14px}
+#cadj .ln[data-s=g]::after,#cadj .ln[data-s=d]::after{left:13px;top:0;bottom:0;width:2px}
+#cadj .ln[data-s=h],#cadj .ln[data-s=b]{left:0;right:0;height:28px;cursor:ns-resize}#cadj .ln[data-s=h]{margin-top:-14px}#cadj .ln[data-s=b]{margin-bottom:-14px}
+#cadj .ln[data-s=h]::after,#cadj .ln[data-s=b]::after{top:13px;left:0;right:0;height:2px}
+#cadj .ln.on::after{background:#7ee0a1}
+#cadj .cnudge{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center;text-align:center}
+#cadj .cnudge button{font-size:22px}
+#cadj .cb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #zoom p{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 12px);left:0;right:0;text-align:center;color:#ccd;font:13px Inter,sans-serif;margin:0;pointer-events:none}`;
   document.head.appendChild(style);
 
@@ -261,9 +285,127 @@ const Scan = (() => {
       else done(a);
     }));
     let out = null;
-    if (res === 'ok') out = await toBytes(render(img, useCrop ? r : null, rot, 2000));
+    if (res === 'ok') out = { bytes: await toBytes(render(img, useCrop ? r : null, rot, 2000)), cropped: useCrop && !!r };
     z.remove(); if (url) URL.revokeObjectURL(url); URL.revokeObjectURL(img._url);
     return out;
+  }
+
+  // ---------- Centrage ----------
+  // Mesure les 4 bordures d'une carte recadrée bord à bord : on part de chaque bord vers l'intérieur
+  // et on cherche où la couleur quitte celle de la bordure, sur des dizaines de lignes (médiane = robuste).
+  // inset : part grignotée de chaque côté au recadrage (0,4 %), rajoutée pour ne pas fausser les ratios.
+  // Renvoie les largeurs en fraction de la largeur (g, d) ou de la hauteur (h, b) de la carte.
+  function measure(img, inset = 0) {
+    const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height, k = Math.min(1, 1000 / Math.max(W0, H0));
+    const W = Math.round(W0 * k), H = Math.round(H0 * k), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, W, H);
+    const px = cx.getImageData(0, 0, W, H).data;
+    const res = {}, conf = {};
+    for (const side of ['g', 'd', 'h', 'b']) {
+      const horiz = side === 'g' || side === 'd', D = horiz ? W : H, A = horiz ? H : W;
+      const at = (p, a) => { const x = horiz ? (side === 'g' ? p : W - 1 - p) : a, y = horiz ? a : (side === 'h' ? p : H - 1 - p); return (y * W + x) * 4; };
+      const lines = []; for (let n = 0; n < 61; n++) lines.push(Math.round(A * (0.2 + 0.6 * n / 60)));
+      // couleur de la bordure : médiane d'une bande à 1,2–2,4 % du bord
+      const cr = [], cg = [], cb = [];
+      for (const a of lines) for (let p = Math.round(D * 0.012); p <= Math.round(D * 0.024); p++) { const i = at(p, a); cr.push(px[i]); cg.push(px[i + 1]); cb.push(px[i + 2]); }
+      const med = (v) => v.sort((x, y) => x - y)[v.length >> 1];
+      const R = med([...cr]), G = med([...cg]), B = med([...cb]);
+      const dist = (i) => Math.abs(px[i] - R) + Math.abs(px[i + 1] - G) + Math.abs(px[i + 2] - B);
+      const noise = med(cr.map((_, j) => Math.abs(cr[j] - R) + Math.abs(cg[j] - G) + Math.abs(cb[j] - B)));
+      const T = Math.max(36, noise * 4 + 12);
+      const found = [];
+      for (const a of lines) {
+        let run = 0;
+        for (let p = Math.round(D * 0.012); p < Math.round(D * 0.22); p++) {
+          if (dist(at(p, a)) > T) { if (++run === 3) { found.push(p - 2); break; } } else run = 0;
+        }
+      }
+      if (found.length < lines.length * 0.4) { res[side] = null; conf[side] = 0; continue; }
+      found.sort((x, y) => x - y);
+      const m = found[found.length >> 1], mad = med(found.map((f) => Math.abs(f - m)));
+      res[side] = (m / D) * (1 - 2 * inset) + inset;
+      conf[side] = Math.max(0, Math.min(1, (found.length / lines.length) * (1 - mad / Math.max(2, m * 0.25))));
+    }
+    if (Object.values(res).some((v) => v == null)) return null;
+    return { ...res, sure: Math.min(...Object.values(conf)) > 0.5 };
+  }
+  // Ratio « côté le plus large / côté le plus étroit », en % du plus large (ex. 55 pour 55/45)
+  const pct = (a, b) => (Math.max(a, b) / (a + b)) * 100;
+  const ratios = (m) => m && { lr: pct(m.g, m.d), tb: pct(m.h, m.b) };
+  // Barèmes de centrage (axe le plus décentré ; bgs95 = l'autre axe doit être à 50/50)
+  // Sources : PSA (10 officiel, 9 et 8 approximatifs), Beckett grading scale, CGC Cards grading scale
+  const SCALES = [
+    { name: 'PSA', steps: [['10', 55, 75], ['9', 60, 90], ['8', 65, 90], ['7', 70, 90], ['6', 80, 90], ['5', 85, 90]] },
+    { name: 'BGS', note: 'sous-note centrage', steps: [['10', 51, 60, 51], ['9.5', 55, 60, 51], ['9', 55, 70], ['8.5', 60, 80], ['8', 65, 90], ['7.5', 70, 95], ['7', 75, 95]] },
+    { name: 'CGC', steps: [['Pristine 10', 51, 51], ['Gem Mint 10', 55, 75], ['Mint 9', 60, 90], ['NM/Mint 8', 65, 90]] },
+  ];
+  // Meilleure note atteignable au centrage ; « limite » si on est à moins de 1 point d'un seuil
+  function grades(front, back) {
+    const f = ratios(front), b = ratios(back);
+    if (!f) return [];
+    const fw = Math.max(f.lr, f.tb), fb = Math.min(f.lr, f.tb), bw = b ? Math.max(b.lr, b.tb) : null;
+    return SCALES.map((sc) => {
+      const ok = (st) => fw <= st[1] && (bw == null || bw <= st[2]) && (st[3] == null || fb <= st[3]);
+      const i = sc.steps.findIndex(ok);
+      if (i < 0) return { name: sc.name, note: sc.note, grade: 'sous ' + sc.steps[sc.steps.length - 1][0], close: false };
+      const st = sc.steps[i], margin = Math.min(st[1] - fw, bw == null ? 99 : st[2] - bw, st[3] == null ? 99 : st[3] - fb);
+      const prev = sc.steps[i - 1];
+      const near = prev && Math.min(fw - prev[1] > 0 ? fw - prev[1] : 99, bw != null && bw - prev[2] > 0 ? bw - prev[2] : 99, prev[3] != null && fb - prev[3] > 0 ? fb - prev[3] : 99);
+      return { name: sc.name, note: sc.note, grade: st[0], close: margin < 1, near: near != null && near < 1 ? prev[0] : null };
+    });
+  }
+  const fmt = (v) => Math.round(v) + '/' + (100 - Math.round(v));
+  // Bloc HTML du centrage (recto obligatoire, verso facultatif)
+  function centeringHTML(front, back) {
+    const f = ratios(front), b = ratios(back), g = grades(front, back);
+    const bar = (v) => '<span class="cbar"><i style="left:' + (v - 50) * 2 + '%"></i></span>';
+    const row = (lab, r, m) => r ? '<div class="crow"><b>' + lab + '</b><span>G/D <em>' + fmt(r.lr) + '</em>' + bar(r.lr) + '</span><span>H/B <em>' + fmt(r.tb) + '</em>' + bar(r.tb) + '</span>' + (m && !m.sure ? '<small class="down">mesure incertaine</small>' : '') + '</div>' : '';
+    return '<div class="cent">' + row('Recto', f, front) + (b ? row('Verso', b, back) : '<p class="mute" style="margin:0;font-size:13px">Verso non scanné : estimation sur le recto seul.</p>') +
+      '<div class="cgr">' + g.map((x) => '<div><span class="mute">' + x.name + (x.note ? ' <small>(' + x.note + ')</small>' : '') + '</span><b>' + x.grade + '</b>' +
+        (x.close ? '<small class="down">à la limite</small>' : x.near ? '<small class="mute">' + x.near + ' à moins de 1 pt</small>' : '') + '</div>').join('') + '</div>' +
+      '<p class="mute" style="margin:0;font-size:12.5px">Meilleure note possible <b>pour le centrage seulement</b> : coins, tranches et surface comptent aussi. Mesure sur ta photo, précise à environ ±1 point.</p></div>';
+  }
+  // Écran d'ajustement : 4 lignes à placer sur l'intérieur des bordures (glisser, ou sélectionner puis − / +)
+  function adjust(url, m0, auto, onSave) {
+    let m = { ...m0 }, sel = 'g';
+    const z = document.createElement('div'); z.id = 'cadj';
+    z.innerHTML = '<div class="cw"><h3 style="margin:0">Mesure du centrage</h3><p class="mute" style="margin:0;font-size:13px">Place chaque ligne jaune sur le bord intérieur de la bordure. Glisse-la, ou touche-la puis affine avec − / +.</p>' +
+      '<div class="ctop"></div><div class="cbox"><img alt="Scan"><div class="ln" data-s="g"></div><div class="ln" data-s="d"></div><div class="ln" data-s="h"></div><div class="ln" data-s="b"></div></div>' +
+      '<div class="cnudge"><button type="button" data-n="-1">−</button><span class="cs"></span><button type="button" data-n="1">+</button></div>' +
+      '<div class="cb"><button type="button" data-a="auto">Mesure auto</button><button type="button" data-a="close">Fermer</button></div>' + (onSave ? '<button type="button" class="pri" data-a="save">Enregistrer ces mesures</button>' : '') + '</div>';
+    document.body.appendChild(z);
+    const box = z.querySelector('.cbox'), img = z.querySelector('img'); img.src = url;
+    const NAMES = { g: 'gauche', d: 'droite', h: 'haut', b: 'bas' };
+    const draw = () => {
+      for (const ln of z.querySelectorAll('.ln')) {
+        const s2 = ln.dataset.s, v = m[s2] * 100;
+        ln.style.cssText = s2 === 'g' ? 'left:' + v + '%' : s2 === 'd' ? 'right:' + v + '%' : s2 === 'h' ? 'top:' + v + '%' : 'bottom:' + v + '%';
+        ln.classList.toggle('on', s2 === sel);
+      }
+      const r = ratios(m);
+      z.querySelector('.ctop').innerHTML = 'Gauche/droite <b>' + fmt(r.lr) + '</b> · Haut/bas <b>' + fmt(r.tb) + '</b>';
+      z.querySelector('.cs').textContent = 'Ligne ' + NAMES[sel];
+    };
+    let drag = null;
+    box.addEventListener('pointerdown', (e) => {
+      const ln = e.target.closest('.ln'); if (!ln) return;
+      sel = ln.dataset.s; drag = sel; box.setPointerCapture(e.pointerId); draw();
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const r = box.getBoundingClientRect();
+      const v = drag === 'g' ? (e.clientX - r.left) / r.width : drag === 'd' ? (r.right - e.clientX) / r.width : drag === 'h' ? (e.clientY - r.top) / r.height : (r.bottom - e.clientY) / r.height;
+      m[drag] = Math.max(0.002, Math.min(0.3, v)); draw();
+    });
+    box.addEventListener('pointerup', () => { drag = null; });
+    draw(); img.decode().then(draw, draw);
+    return new Promise((done) => z.addEventListener('click', async (e) => {
+      const n = e.target.closest('[data-n]'); if (n) { const span = (sel === 'g' || sel === 'd') ? img.naturalWidth : img.naturalHeight; m[sel] = Math.max(0.002, m[sel] + Number(n.dataset.n) * Math.max(1, span / 1000) / span); draw(); return; }
+      const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+      if (a === 'auto' && auto) { m = { ...auto }; draw(); return; }
+      if (a === 'save') { const b2 = e.target; b2.disabled = true; b2.textContent = 'Enregistrement…'; try { await onSave({ g: m.g, d: m.d, h: m.h, b: m.b, manual: true }); } catch (x) { b2.disabled = false; b2.textContent = 'Échec, réessayer'; return; } }
+      z.remove(); done(a === 'save' ? m : null);
+    }));
   }
 
   function zoom(u, alt) {
@@ -303,5 +445,5 @@ const Scan = (() => {
     seg.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) pick(b.dataset.v); });
     if (!hasOfficial) pick(sides[0]);
   }
-  return { mime, url, prepare, zoom, mount, review, detect, render, loadImg, warp };
+  return { mime, url, prepare, zoom, mount, review, detect, render, loadImg, warp, measure, ratios, grades, centeringHTML, adjust };
 })();

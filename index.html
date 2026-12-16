@@ -234,7 +234,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161131'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161139'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -572,6 +572,8 @@ async function openDetail(id) {
     '<div class="dhead"><div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' + headPrice(it, c) + '</div>' +
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
+    (isCard && it.scans?.recto ? '<section id="centSec"><h3>CENTRAGE (ESTIMATION)</h3><div id="centBody"><p class="mute" style="margin:0">Mesure des bordures sur ton scan…</p></div>' +
+      '<div class="upl" style="margin-top:8px"><button type="button" data-adj="recto">Vérifier le recto</button>' + (it.scans?.verso ? '<button type="button" data-adj="verso">Vérifier le verso</button>' : '') + '</div></section>' : '') +
     '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
     '<section class="guestonly"><h3>EXEMPLAIRE</h3>' + rows([['État', it.condition], ['Langue', it.lang], [isCard ? 'Gradée' : 'Blister', isCard ? it.graded : it.seal], ['Quantité', qty(it) > 1 ? '×' + qty(it) : '']]) + '</section>' +
     '<section class="owner"><h3>MON EXEMPLAIRE</h3><div class="form">' +
@@ -616,6 +618,7 @@ async function openDetail(id) {
   if (token) $('#save').addEventListener('click', saveEdit);
   else $('#copyEdit').addEventListener('click', copyEdit);
   Scan.mount(sides, (k) => photoUrl(it.scans[k]), imgs.length > 0);
+  if (isCard && it.scans?.recto) showCentering(it);
   $('#detailBody').querySelectorAll('[data-up]').forEach((inp) => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; if (f) uploadPhoto(inp.dataset.up, f); }));
   $('#detailBody').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => removeScan(b, b.dataset.rm)));
   if (myPhotos(it).length) {
@@ -629,6 +632,38 @@ async function openDetail(id) {
     $('#photos').addEventListener('click', (e) => { const im = e.target.closest('img'); if (im) Scan.zoom(im.src, im.alt); });
   }
 }
+/* ---------- Centrage ---------- */
+const centAuto = {};   // mesures automatiques de la session, par scan
+async function centOf(it, side) {
+  const pid = it.scans?.[side]; if (!pid) return { m: null };
+  if (!centAuto[pid]) {
+    const img = new Image(); img.src = await photoUrl(pid); await img.decode();
+    // scan recadré par l'app : 0,4 % grignoté de chaque côté ; ancien scan : on suppose un recadrage au ras
+    centAuto[pid] = { m: Scan.measure(img, it.scanCrop?.[side] ? 0.004 : 0), url: img.src };
+  }
+  const a = centAuto[pid];
+  return { m: it.centering?.[side] ? { ...it.centering[side], sure: true } : a.m, auto: a.m, url: a.url };
+}
+async function showCentering(it) {
+  const body = $('#centBody'); if (!body) return;
+  try {
+    const f = await centOf(it, 'recto'), b = await centOf(it, 'verso');
+    if (current !== it) return;
+    body.innerHTML = f.m ? Scan.centeringHTML(f.m, b.m) + (it.centering?.recto || it.centering?.verso ? '<p class="mute" style="margin:6px 0 0;font-size:12.5px">Mesures ajustées à la main.</p>' : '')
+      : '<p class="mute" style="margin:0">Bordures non détectées automatiquement (carte full art, reflet ou scan pas recadré au ras). Utilise « Vérifier » pour placer les lignes à la main.</p>';
+  } catch (e) { body.innerHTML = '<p class="err" style="margin:0">Mesure impossible pour l’instant.</p>'; }
+  $('#centSec').querySelectorAll('[data-adj]').forEach((btn) => btn.onclick = async () => {
+    const side = btn.dataset.adj, c = await centOf(it, side);
+    const start = c.m || { g: 0.045, d: 0.045, h: 0.04, b: 0.04 };
+    const save = token ? async (m) => {
+      const upd = baseItem(); upd.centering = { ...(upd.centering || {}), [side]: { g: m.g, d: m.d, h: m.h, b: m.b } };
+      await putItem(upd, 'Mesures de centrage');
+    } : null;
+    const done = await Scan.adjust(c.url, start, c.auto, save);
+    if (done) await openDetail(it.id);
+  });
+}
+
 /* ---------- Scans et photos ---------- */
 const upBtn = (kind, label) => '<label class="btnlink upb">' + esc(label) + '<input type="file" accept="image/*" data-up="' + kind + '" class="vh"></label>';
 const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -685,11 +720,12 @@ async function uploadPhoto(kind, file) {
   btns.forEach((b) => b.classList.add('busy'));
   try {
     msg.textContent = 'Préparation de l’image…';
-    let bytes;
+    let bytes, cropped = false;
     if (kind === 'photo') bytes = await Scan.prepare(file);
     else {
       msg.textContent = 'Détection de la carte…';
-      bytes = await Scan.review(file);
+      const rv = await Scan.review(file);
+      if (rv) { bytes = rv.bytes; cropped = rv.cropped; }
       if (!bytes) { msg.textContent = 'Envoi annulé.'; btns.forEach((b) => b.classList.remove('busy')); return; }
     }
     const pid = hex16();
@@ -698,7 +734,11 @@ async function uploadPhoto(kind, file) {
     photoBytes[pid] = bytes;
     const upd = baseItem(), old = kind === 'photo' ? null : upd.scans?.[kind];
     if (kind === 'photo') upd.photos = [...(upd.photos || []), pid];
-    else upd.scans = { ...(upd.scans || {}), [kind]: pid };
+    else {
+      upd.scans = { ...(upd.scans || {}), [kind]: pid };
+      upd.scanCrop = { ...(upd.scanCrop || {}), [kind]: cropped };   // recadré par l'app : bordures mesurables
+      if (upd.centering) { upd.centering = { ...upd.centering }; delete upd.centering[kind]; }
+    }
     await putItem(upd, kind === 'photo' ? 'Ajoute une photo' : 'Ajoute un scan ' + kind);
     if (old) delFile('data/photos/' + old + '.json', 'Remplace un scan').catch(() => {});
     await openDetail(upd.id);
@@ -715,6 +755,7 @@ async function removeScan(btn, kind) {
   try {
     const upd = baseItem(), old = upd.scans[kind];
     upd.scans = { ...upd.scans }; delete upd.scans[kind];
+    if (upd.centering) { upd.centering = { ...upd.centering }; delete upd.centering[kind]; }
     await putItem(upd, 'Retire un scan ' + kind);
     delFile('data/photos/' + old + '.json', 'Supprime un scan').catch(() => {});
     await openDetail(upd.id);
@@ -739,7 +780,13 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 function shareUrl(it, c, more = {}) {
   const base = new URL('carte.html', location.href).href.split('#')[0];
   if (it.kind === 'carte') {
-    return cardPageUrl(it, { c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '', ...more });
+    // mesures de centrage (ajustées ou auto) jointes au scan partagé, pour afficher les mêmes chiffres
+    const k = {};
+    for (const s2 of ['recto', 'verso']) {
+      const m = it.centering?.[s2] || centAuto[it.scans?.[s2]]?.m;
+      if (m) k[s2[0]] = ['g', 'd', 'h', 'b'].map((x) => +m[x].toFixed(4));
+    }
+    return cardPageUrl(it, { c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '', ...(Object.keys(k).length && more.s ? { k } : {}), ...more });
   }
   const img = it.image || '';
   return base + '#p|' + b64u(clean({ n: it.name, s: it.setName, t: it.type, k: it.contents, r: it.release, i: /^https:/.test(img) ? img : '', v: it.cardmarket?.price, d: it.cardmarket?.date, m: it.msrp?.amount,

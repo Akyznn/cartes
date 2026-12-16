@@ -126,6 +126,14 @@ async function card() {
       const sides = data ? ['recto', 'verso'].filter((k) => data[k]) : [];
       const urls = {};
       Scan.mount(sides, async (k) => urls[k] || (urls[k] = Scan.url(await Vault.symDec(key, data[k]))), imgs.length > 0, 'Scan réel');
+      // centrage mesuré par le propriétaire (recto obligatoire)
+      const K = ex.k || {}, toM = (a) => Array.isArray(a) && a.length === 4 && a.every((v) => typeof v === 'number') ? { g: a[0], d: a[1], h: a[2], b: a[3], sure: true } : null;
+      const fr = toM(K.r), vs = toM(K.v);
+      if (sides.length && fr) {
+        const sec = document.createElement('section');
+        sec.innerHTML = '<h2>CENTRAGE (ESTIMATION)</h2>' + Scan.centeringHTML(fr, vs);
+        document.querySelector('.dhead').after(sec);
+      }
     }
   }
 }
