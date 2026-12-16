@@ -83,7 +83,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
   <div class="views" role="tablist"><button id="vCol" aria-pressed="true">Collection</button><button id="vDash" aria-pressed="false">Tableau de bord</button></div>
   <div id="dash" class="hide"></div>
   <div class="tools" id="colTools">
-    <input id="q" type="search" placeholder="Nom, extension, illustrateur…" aria-label="Rechercher">
+    <input id="q" type="search" placeholder="Nom, extension, illustrateur, code…" aria-label="Rechercher">
     <div class="tabs" id="tabs"></div>
     <div class="filters"><select id="fSet" aria-label="Extension"></select><select id="fRar" aria-label="Rareté ou type"></select><select id="fSort" aria-label="Trier par"><option value="cote">Cote décroissante</option><option value="cote-asc">Cote croissante</option><option value="nom">Nom A→Z</option><option value="num">Extension et numéro</option><option value="recent">Ajout récent</option></select></div>
     <div class="stats" id="stats"></div>
@@ -127,6 +127,12 @@ a{color:var(--acc)}
 .vh{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px}.chk input{width:22px;height:22px;accent-color:var(--acc)}
 .photos img{cursor:zoom-in}
+#codebox{position:fixed;inset:0;z-index:30;background:#0b0c10;overflow-y:auto}
+#codebox .cw{max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:12px}
+#codebox .cqr{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:16px;background:var(--card);border-radius:16px}
+#codebox .cqr svg{width:min(220px,60vw);height:auto;padding:6px}
+#codebox code{font:700 20px ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--acc)}
+#settings select{font:inherit;font-size:16px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;width:100%;margin-top:4px}
 </style>
 <style>
 body.guest .owner{display:none!important}
@@ -151,6 +157,15 @@ body:not(.guest) .guestonly{display:none!important}
     <button class="pri" id="gCreate">Créer un lien de partage</button>
     <div id="gOut" class="hide stack"><input id="gLink" readonly aria-label="Lien de partage"><button id="gCopy">Copier le lien</button><span class="mute" id="gMsg"></span></div>
     <div class="glist" id="gList"></div>
+  </section>
+  <section class="stack"><h3>CODES DE RANGEMENT À IMPRIMER</h3>
+    <p class="mute" style="margin:0;font-size:14px">Un QR privé par fiche : scanné avec l’appareil photo de l’iPhone, il ouvre directement la fiche dans l’app. Le code court (ex. #35CACF) fonctionne aussi dans la recherche.</p>
+    <label class="mute" style="font-size:13px">Quelles fiches ?<select id="pcScope"><option value="sel" data-l="Ma sélection">Ma sélection</option><option value="new" data-l="Pas encore imprimées">Pas encore imprimées</option><option value="all" data-l="Toute la collection">Toute la collection</option><option value="carte" data-l="Toutes les cartes">Toutes les cartes</option><option value="scelle" data-l="Tout le scellé">Tout le scellé</option></select></label>
+    <label class="mute" style="font-size:13px">Planche d’étiquettes<select id="pcFmt"><option value="L7160">A4 · 21 étiquettes 63,5 × 38,1 mm (Avery L7160)</option><option value="L7651">A4 · 65 mini étiquettes 38,1 × 21,2 mm (Avery L7651)</option></select></label>
+    <label class="mute" style="font-size:13px">Commencer à l’étiquette n° (planche déjà entamée)<input id="pcSkip" type="number" min="1" value="1" inputmode="numeric"></label>
+    <label class="chk"><input type="checkbox" id="pcLines"> Tracer les contours (pour découper sur papier normal)</label>
+    <button class="pri" id="pcGo">Créer le PDF à imprimer</button>
+    <span class="mute" id="pcMsg" style="font-size:13px">Pour une seule étiquette sur l’imprimante thermique : bouton « Code de rangement » dans la fiche.</span>
   </section>
   <section class="stack"><h3>SAUVEGARDE</h3>
     <p class="mute" style="margin:0" id="bkLast"></p>
@@ -235,6 +250,7 @@ body:not(.guest) .guestonly{display:none!important}
 <script src="holo.js"></script>
 <script src="scan.js"></script>
 <script src="zip.js"></script>
+<script src="pdf.js"></script>
 <script>
 {
 const $ = (s) => document.querySelector(s);
@@ -244,7 +260,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161547'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161640'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -278,7 +294,9 @@ async function init() {
           return;
         } catch (e) { mode('unlock'); $('#lockErr').textContent = 'Ce lien de partage n’est plus valide.'; return; }
       }
-      mode('unlock'); return;
+      mode('unlock');
+      if (/^#f=/.test(location.hash)) $('#lockText').textContent = 'Déverrouille pour ouvrir la fiche scannée.';
+      return;
     }
   } catch (e) {}
   mode('setup');
@@ -335,6 +353,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
   resolveAll();
   loadThumbs();
   checkVersion();
+  openFromHash();
 });
 $('#copyKeys').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#keysOut').value); $('#copyKeys').textContent = 'Copié ✓'; }
@@ -460,7 +479,8 @@ function render() {
   const pre = (i) => (i.kind === 'carte' ? 'c:' : 's:');
   const qq = q.toLowerCase();
   const shown = inTab.filter((i) => (!fSet || pre(i) + setOf(i) === fSet) && (!fRar || pre(i) + rarOf(i) === fRar) &&
-    (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq)));
+    (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq) ||
+      (qq.replace(/^#/, '').length >= 4 && i.id.startsWith(qq.replace(/^#/, '')))));
   const cmp = {
     'cote': (a, b) => (value(b) ?? -1) - (value(a) ?? -1),
     'cote-asc': (a, b) => (value(a) ?? 1e9) - (value(b) ?? 1e9),
@@ -605,6 +625,7 @@ async function openDetail(id) {
         '<span class="mute" id="upMsg" style="font-size:13px">' + (isCard ? 'Le scan sert à montrer l’état réel de ta carte. ' : '') + 'Prends la photo ou choisis-la dans ta photothèque : elle est chiffrée sur ton téléphone avant l’envoi.</span>'
       : '<p class="mute" style="margin:0">Connecte GitHub dans « Partage et réglages » pour ajouter des scans et des photos depuis l’app.</p>') + '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
+    '<div class="stack owner"><button id="codeOne" type="button">Code de rangement · ' + codeOf(it) + '</button></div>' +
     '<div class="stack"><button class="pri" id="shareOne" type="button">Partager ' + (isCard ? 'cette carte' : 'ce produit') + '</button><span class="mute" id="shareMsg" style="font-size:13px">Lien en lecture seule : la fiche, son état et sa cote, sans ton prix payé, tes notes ni le reste de ta collection.</span>' +
       (sides.length && token ? '<label class="chk owner"><input type="checkbox" id="shareScan"' + '' + '> Joindre mon scan au lien</label>' : '') + '</div>' +
     (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
@@ -619,6 +640,7 @@ async function openDetail(id) {
   if (isCard && imgs.length) Holo.attach();
   if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(current, c));
   $('#shareOne').addEventListener('click', () => shareOne(it, c));
+  $('#codeOne').addEventListener('click', () => codeBox(current));
   if (isCard && c?.id && !c.nameEn && !it.cardmarketUrl && !it.cardmarketId && !it.cmQuery) {
     get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(c.id)).then((en) => {
       if (!en.name) return; c.nameEn = en.name;
@@ -642,6 +664,123 @@ async function openDetail(id) {
     $('#photos').addEventListener('click', (e) => { const im = e.target.closest('img'); if (im) Scan.zoom(im.src, im.alt); });
   }
 }
+/* ---------- Codes de rangement (QR privé vers la fiche dans l'app) ---------- */
+const codeOf = (it) => '#' + it.id.slice(0, 6).toUpperCase();
+const appLink = (it) => location.href.split('#')[0].split('?')[0] + '#f=' + it.id;
+function openFromHash() {
+  const m = location.hash.match(/^#f=([0-9a-z]+)$/i);
+  if (!m || guest || !priv) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const it = items.find((i) => i.id === m[1]) || items.find((i) => i.id.startsWith(m[1].toLowerCase()));
+  if (it) { show($('#settings'), false); openDetail(it.id); }
+  else alert('Cette fiche n’existe plus dans ta collection.');
+}
+addEventListener('hashchange', openFromHash);
+const qrSvg = (text, px) => {
+  const q = QR.make(text, 'M'), n = q.size + 4; let d = '';
+  for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.dark(r, k)) d += 'M' + (k + 2) + ' ' + (r + 2) + 'h1v1h-1z';
+  return '<svg viewBox="0 0 ' + n + ' ' + n + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges" style="background:#fff;border-radius:8px"><path d="' + d + '" fill="#111318"/></svg>';
+};
+const sub = (it) => it.kind === 'carte'
+  ? [setOf(it), (cards[it.id]?.localId || it.localId || '') + (cards[it.id]?.set?.cardCount?.official && !/^[A-Z]/.test(cards[it.id]?.localId || '') ? '/' + cards[it.id].set.cardCount.official : '')].filter(Boolean).join(' · ')
+  : [it.type, setOf(it)].filter(Boolean).join(' · ');
+let printSel = new Set(); try { printSel = new Set(JSON.parse(localStorage.getItem('printSel') || '[]')); } catch (e) {}
+let printed = new Set(); try { printed = new Set(JSON.parse(localStorage.getItem('printed') || '[]')); } catch (e) {}
+const saveSets = () => { try { localStorage.setItem('printSel', JSON.stringify([...printSel])); localStorage.setItem('printed', JSON.stringify([...printed])); } catch (e) {} };
+function codeBox(it) {
+  const z = document.createElement('div'); z.id = 'codebox';
+  z.innerHTML = '<div class="cw"><h3 style="margin:0">Code de rangement</h3>' +
+    '<p class="mute" style="margin:0;font-size:14px">Scanne-le avec l’appareil photo de l’iPhone : l’app s’ouvre directement sur cette fiche (après ton mot de passe). Il ne montre rien à quelqu’un qui n’a pas ton mot de passe.</p>' +
+    '<div class="cqr">' + qrSvg(appLink(it), 220) + '<b>' + esc(it.name) + '</b><span class="mute">' + esc(sub(it)) + '</span><code>' + codeOf(it) + '</code></div>' +
+    '<button type="button" class="pri" data-a="therm">Image pour l’imprimante thermique</button>' +
+    '<button type="button" data-a="sel">' + (printSel.has(it.id) ? 'Retirer de ma sélection à imprimer' : 'Ajouter à ma sélection à imprimer') + '</button>' +
+    '<span class="mute" style="font-size:13px" id="cbMsg">La sélection s’imprime en planche d’étiquettes depuis « Partage et réglages ».</span>' +
+    '<button type="button" data-a="close">Fermer</button></div>';
+  document.body.appendChild(z);
+  z.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'close') z.remove();
+    if (a === 'sel') {
+      if (printSel.has(it.id)) printSel.delete(it.id); else printSel.add(it.id);
+      saveSets(); e.target.textContent = printSel.has(it.id) ? 'Retirer de ma sélection à imprimer' : 'Ajouter à ma sélection à imprimer';
+      $('#cbMsg').textContent = printSel.size + ' fiche' + (printSel.size > 1 ? 's' : '') + ' dans ta sélection à imprimer.';
+    }
+    if (a === 'therm') await thermalCode(it);
+  });
+}
+// Étiquette pour imprimante thermique 58 mm (384 px de large)
+async function thermalCode(it) {
+  await Promise.all(['700 30px "Space Grotesk"', '500 20px Inter'].map((f) => document.fonts.load(f).catch(() => {})));
+  const W = 384, H = 176, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const q = QR.make(appLink(it), 'M'), cell = Math.floor(160 / q.size), qs = cell * q.size, qy = (H - qs) / 2;
+  x.fillStyle = '#000';
+  for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.dark(r, k)) x.fillRect(8 + k * cell, qy + r * cell, cell, cell);
+  const tx = 8 + qs + 14, tw = W - tx - 8;
+  const lines = Pdf.wrap(it.name, 26, true, tw, 2);
+  lines.forEach((l, n) => fitText(x, l, tx, 40 + n * 30, tw, 26, '700', '"Space Grotesk", sans-serif', '#000'));
+  fitText(x, sub(it), tx, 40 + lines.length * 30 + 4, tw, 18, '500', 'Inter, sans-serif', '#000');
+  fitText(x, codeOf(it), tx, H - 18, tw, 26, '700', 'ui-monospace, Menlo, monospace', '#000');
+  await exportPng(cv, 'code-' + fileName(it.name) + '-' + it.id.slice(0, 6) + '.png');
+  printed.add(it.id); saveSets();
+}
+// Planche A4 d'étiquettes autocollantes : formats Avery courants (dimensions en mm)
+const SHEETS = {
+  L7160: { label: 'A4 · 21 étiquettes 63,5 × 38,1 mm (Avery L7160 / J8160)', cols: 3, rows: 7, w: 63.5, h: 38.1, left: 7.2, top: 15.1, dx: 66.04, dy: 38.1 },
+  L7651: { label: 'A4 · 65 mini étiquettes 38,1 × 21,2 mm (Avery L7651 / J8651)', cols: 5, rows: 13, w: 38.1, h: 21.2, left: 4.7, top: 10.7, dx: 40.64, dy: 21.2 },
+};
+function sheetPdf(list, fmt, skip, outline) {
+  const S = SHEETS[fmt], per = S.cols * S.rows, pages = [];
+  let slot = skip;
+  for (const it of list) {
+    if (!pages.length || slot % per === 0) pages.push(Pdf.page());
+    const pg = pages[pages.length - 1], n = slot % per, x = S.left + (n % S.cols) * S.dx, y = S.top + Math.floor(n / S.cols) * S.dy;
+    if (outline) pg.stroke(x, y, S.w, S.h);
+    const small = S.h < 30, pad = small ? 1.6 : 2.6, qs = S.h - 2 * pad;
+    pg.qr(QR.make(appLink(it), 'M'), x + pad, y + pad, qs);
+    const tx = x + pad + qs + (small ? 1.4 : 2.4), tw = S.w - (tx - x) - pad;
+    const nameSize = small ? 6.2 : 9.5, subSize = small ? 5 : 7, codeSize = small ? 6 : 8.5;
+    const names = Pdf.wrap(it.name, nameSize, true, tw * Pdf.MM, small ? 2 : 3);
+    let ty = y + pad + nameSize * 0.36 + (small ? 0.6 : 1);
+    names.forEach((l) => { pg.text(l, tx, ty, nameSize, true); ty += nameSize * 0.42; });
+    const subs = Pdf.wrap(sub(it), subSize, false, tw * Pdf.MM, small ? 1 : 2);
+    ty += small ? 0.3 : 0.8;
+    subs.forEach((l) => { pg.text(l, tx, ty, subSize, false, 0.25); ty += subSize * 0.42; });
+    pg.text(codeOf(it), tx, y + S.h - pad - 0.4, codeSize, true);
+    slot++;
+  }
+  return Pdf.make(pages);
+}
+let codeReady = null;
+async function printCodes() {
+  const btn = $('#pcGo'), msg = $('#pcMsg'), scope = $('#pcScope').value, fmt = $('#pcFmt').value;
+  if (codeReady) {
+    const ok = await sendFile(codeReady.blob, codeReady.name);
+    if (ok) { codeReady.ids.forEach((id) => printed.add(id)); if (scope === 'sel') printSel.clear(); saveSets(); renderPrintCount(); msg.textContent = 'PDF envoyé ✓ Imprime-le à 100 % (taille réelle), sans « ajuster à la page ».'; }
+    codeReady = null; btn.textContent = 'Créer le PDF à imprimer'; return;
+  }
+  const list = printList(scope);
+  if (!list.length) { msg.textContent = 'Aucune fiche à imprimer pour ce choix.'; return; }
+  const skip = Math.max(0, Math.min(SHEETS[fmt].cols * SHEETS[fmt].rows - 1, (parseInt($('#pcSkip').value, 10) || 1) - 1));
+  const blob = sheetPdf(list, fmt, skip, $('#pcLines').checked);
+  codeReady = { blob, ids: list.map((i) => i.id), name: 'codes-' + fmt + '-' + stamp() + '.pdf' };
+  btn.textContent = 'PDF prêt (' + list.length + ' étiquette' + (list.length > 1 ? 's' : '') + ') : appuie pour l’enregistrer';
+  msg.textContent = 'Ouvre-le puis imprime à 100 %, sur la planche d’étiquettes.';
+}
+const sortForPrint = (l) => [...l].sort((a, b) => (a.kind === 'carte' ? 0 : 1) - (b.kind === 'carte' ? 0 : 1) || setOf(a).localeCompare(setOf(b), 'fr') || String(a.localId || '').localeCompare(String(b.localId || ''), 'fr', { numeric: true }) || a.name.localeCompare(b.name, 'fr'));
+function printList(scope) {
+  const l = scope === 'sel' ? items.filter((i) => printSel.has(i.id)) : scope === 'new' ? items.filter((i) => !printed.has(i.id))
+    : scope === 'carte' ? items.filter((i) => i.kind === 'carte') : scope === 'scelle' ? items.filter((i) => i.kind !== 'carte') : items;
+  return sortForPrint(l);
+}
+function renderPrintCount() {
+  const o = $('#pcScope'); if (!o) return;
+  const n = (s2) => printList(s2).length;
+  [...o.options].forEach((op) => { op.textContent = op.dataset.l + ' (' + n(op.value) + ')'; });
+}
+$('#pcGo').addEventListener('click', printCodes);
+['#pcScope', '#pcFmt', '#pcSkip', '#pcLines'].forEach((s2) => $(s2).addEventListener('change', () => { codeReady = null; $('#pcGo').textContent = 'Créer le PDF à imprimer'; }));
+
 /* ---------- Sauvegarde et export ---------- */
 const RESTORE_TXT = `SAUVEGARDE DE MA COLLECTION POKÉMON
 =====================================
@@ -1297,7 +1436,7 @@ function confirmLogout() {
   return false;
 }
 $('#openSettings').addEventListener('click', () => {
-  renderGh(); bkLast();
+  renderGh(); bkLast(); renderPrintCount();
   show($('#gOut'), false); renderGuests(); show($('#settings'), true);
 });
 $('#setBack').addEventListener('click', () => show($('#settings'), false));
