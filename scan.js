@@ -64,18 +64,21 @@ const Scan = (() => {
     edge.sort((p, q) => p - q);
     const t = Math.min(140, Math.max(24, edge[Math.floor(edge.length * 0.98)] + 22));
     // plus grande zone connexe au-dessus du seuil
-    const lab = new Int32Array(N), q = new Int32Array(N); let bestId = 0, bestN = 0, id = 0;
+    const lab = new Int32Array(N), q = new Int32Array(N); let bestId = 0, bestN = 0, bestBox = 0, id = 0;
     for (let s0 = 0; s0 < N; s0++) {
       if (d[s0] <= t || lab[s0]) continue;
-      id++; let qh = 0, qt = 0; q[qt++] = s0; lab[s0] = id;
+      id++; let qh = 0, qt = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; q[qt++] = s0; lab[s0] = id;
       while (qh < qt) { const p = q[qh++], x = p % w, y = (p / w) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         if (x > 0 && !lab[p - 1] && d[p - 1] > t) { lab[p - 1] = id; q[qt++] = p - 1; }
         if (x < w - 1 && !lab[p + 1] && d[p + 1] > t) { lab[p + 1] = id; q[qt++] = p + 1; }
         if (y > 0 && !lab[p - w] && d[p - w] > t) { lab[p - w] = id; q[qt++] = p - w; }
         if (y < h - 1 && !lab[p + w] && d[p + w] > t) { lab[p + w] = id; q[qt++] = p + w; } }
-      if (qt > bestN) { bestN = qt; bestId = id; }
+      // zone retenue = la plus encombrante (le fin bord d'une carte claire l'emporte sur son illustration pleine)
+      const box = qt < 20 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
+      if (box > bestBox) { bestBox = box; bestN = qt; bestId = id; }
     }
-    if (bestN < N * 0.08) return null;           // rien de la taille d'une carte
+    if (!bestId) return null;
     // points du contour (extrêmes de chaque ligne et colonne), puis enveloppe convexe
     const pts = [];
     for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === bestId) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push([a, y + 0.5], [b + 1, y + 0.5]); }
@@ -86,6 +89,9 @@ const Scan = (() => {
     for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
     for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
     const hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+    // surface contenue dans le contour (l'intérieur clair d'une carte peut se confondre avec le fond)
+    let ha = 0; for (let i = 0; i < hull.length; i++) { const p = hull[i], n2 = hull[(i + 1) % hull.length]; ha += p[0] * n2[1] - n2[0] * p[1]; }
+    if (Math.abs(ha) / 2 < N * 0.06) return null;   // rien de la taille d'une carte
     // rectangle d'aire minimale : un de ses côtés suit une arête de l'enveloppe
     let rb = null;
     for (let i = 0; i < hull.length; i++) {
@@ -104,10 +110,115 @@ const Scan = (() => {
     while (ang <= -Math.PI / 4) { ang += Math.PI / 2; [rw, rh] = [rh, rw]; }
     const ratio = Math.min(rw, rh) / Math.max(rw, rh);
     const touches = rw * rh > w * h * 0.97;
-    return { cx: cxm / S, cy: cym / S, w: rw / S, h: rh / S, ang, sure: !touches && ratio > 0.62 && ratio < 0.8 };
+    const quad = fitQuad(pts, cxm, cym, rw, rh, ang);
+    return { cx: cxm / S, cy: cym / S, w: rw / S, h: rh / S, ang, sure: !touches && ratio > 0.55 && ratio < 0.85,
+      quad: quad && quad.map(([x, y]) => [x / S, y / S]), persp: quad ? quadSkew(quad, rw, rh) : 0 };
   }
+  // Photo prise de biais : la carte apparaît en trapèze. On répartit les points du contour entre les 4 côtés
+  // du rectangle trouvé, on ajuste une droite par côté (en ignorant les coins arrondis), et les intersections
+  // donnent les 4 vrais coins (haut-gauche, haut-droit, bas-droit, bas-gauche)
+  function fitQuad(pts, cx, cy, rw, rh, ang) {
+    const ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux, tol = 0.07 * Math.min(rw, rh);
+    const sides = [[], [], [], []]; // haut, droite, bas, gauche
+    for (const [px, py] of pts) {
+      const dx = px - cx, dy = py - cy, pu = dx * ux + dy * uy, pv = dx * vx + dy * vy;
+      const ds = [Math.abs(pv + rh / 2), Math.abs(pu - rw / 2), Math.abs(pv - rh / 2), Math.abs(pu + rw / 2)];
+      const k = ds.indexOf(Math.min(...ds));
+      if (ds[k] > tol) continue;
+      const along = k % 2 === 0 ? Math.abs(pu) / (rw / 2) : Math.abs(pv) / (rh / 2);
+      if (along > 0.84) continue;                  // loin des coins arrondis
+      sides[k].push([px, py]);
+    }
+    const fit = (P) => {
+      let use = P;
+      for (let it = 0; it < 3; it++) {
+        if (use.length < 6) return null;
+        let mx = 0, my = 0; for (const p of use) { mx += p[0]; my += p[1]; } mx /= use.length; my /= use.length;
+        let a = 0, b = 0, c = 0; for (const p of use) { const x = p[0] - mx, y = p[1] - my; a += x * x; b += x * y; c += y * y; }
+        const th = 0.5 * Math.atan2(2 * b, a - c), dx = Math.cos(th), dy = Math.sin(th);
+        const res = use.map((p) => Math.abs((p[0] - mx) * dy - (p[1] - my) * dx));
+        const med = [...res].sort((p, q) => p - q)[res.length >> 1];
+        const keep = use.filter((p, i) => res[i] <= 2.5 * med + 0.75);
+        if (it === 2 || keep.length === use.length) return { mx, my, dx, dy };
+        use = keep;
+      }
+    };
+    const L = sides.map(fit);
+    if (L.some((l) => !l)) return null;
+    const meet = (a, b) => {
+      const det = a.dx * b.dy - a.dy * b.dx; if (Math.abs(det) < 1e-6) return null;
+      const t = ((b.mx - a.mx) * b.dy - (b.my - a.my) * b.dx) / det;
+      return [a.mx + t * a.dx, a.my + t * a.dy];
+    };
+    const q = [meet(L[0], L[3]), meet(L[0], L[1]), meet(L[2], L[1]), meet(L[2], L[3])];
+    if (q.some((p) => !p)) return null;
+    // garde-fou : chaque coin doit rester près du coin correspondant du rectangle
+    const rc = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [cx + a * rw / 2 * ux + b * rh / 2 * vx, cy + a * rw / 2 * uy + b * rh / 2 * vy]);
+    const diag = Math.hypot(rw, rh);
+    if (q.some((p, i) => Math.hypot(p[0] - rc[i][0], p[1] - rc[i][1]) > 0.12 * diag)) return null;
+    return q;
+  }
+  // Écart entre le trapèze et un rectangle : rapport des côtés opposés (0 = parfaitement de face)
+  function quadSkew(q, rw, rh) {
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const top = d(q[0], q[1]), bot = d(q[3], q[2]), le = d(q[0], q[3]), ri = d(q[1], q[2]);
+    return Math.max(Math.abs(top - bot) / Math.max(top, bot), Math.abs(le - ri) / Math.max(le, ri));
+  }
+  // Homographie du carré unité vers un quadrilatère (coins dans l'ordre HG, HD, BD, BG)
+  function homography(q) {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    const den = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+    return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h];
+  }
+  // Pixels sources gardés pour la redresse (réduits si l'image dépasse la limite des canvas iOS)
+  function sourcePixels(img) {
+    if (img._px) return img._px;
+    const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, 4096 / Math.max(W, H), Math.sqrt(16e6 / (W * H)));
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, cv.width, cv.height);
+    img._px = { k, w: cv.width, h: cv.height, d: x.getImageData(0, 0, cv.width, cv.height).data };
+    return img._px;
+  }
+  // Remet la carte à plat : chaque pixel de sortie va chercher sa couleur dans le trapèze (interpolation bilinéaire)
+  function warp(img, quad, sure, max) {
+    const src = sourcePixels(img), q = quad.map(([x, y]) => [x * src.k, y * src.k]);
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let qw = (d(q[0], q[1]) + d(q[3], q[2])) / 2, qh = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
+    let Q = q;
+    if (qw > qh) { Q = [q[3], q[0], q[1], q[2]]; [qw, qh] = [qh, qw]; }   // carte en portrait
+    if (sure) qw = qh * 63 / 88;                                           // format réel d'une carte
+    const k = Math.min(1, max / qh), W = Math.max(8, Math.round(qw * k)), H = Math.max(8, Math.round(qh * k));
+    const [a, b, c, dd, e, f, g, h] = homography(Q), ins = 0.004;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'), out = ctx.createImageData(W, H), o = out.data, s = src.d, sw = src.w, sh = src.h;
+    for (let y = 0; y < H; y++) {
+      const v = ins + (y + 0.5) / H * (1 - 2 * ins);
+      for (let x = 0; x < W; x++) {
+        const u = ins + (x + 0.5) / W * (1 - 2 * ins), z = g * u + h * v + 1;
+        let X = (a * u + b * v + c) / z - 0.5, Y = (dd * u + e * v + f) / z - 0.5;
+        if (X < 0) X = 0; if (Y < 0) Y = 0; if (X > sw - 1.001) X = sw - 1.001; if (Y > sh - 1.001) Y = sh - 1.001;
+        const x0 = X | 0, y0 = Y | 0, fx = X - x0, fy = Y - y0, i = (y0 * sw + x0) * 4, j = i + sw * 4, p = (y * W + x) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const t = s[i + ch] + (s[i + 4 + ch] - s[i + ch]) * fx, bt = s[j + ch] + (s[j + 4 + ch] - s[j + ch]) * fx;
+          o[p + ch] = t + (bt - t) * fy;
+        }
+        o[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    return cv;
+  }
+  const turn = (cv, quarter) => {
+    if (!quarter) return cv;
+    const r = document.createElement('canvas'), sw = quarter % 2 === 1;
+    r.width = sw ? cv.height : cv.width; r.height = sw ? cv.width : cv.height;
+    const x = r.getContext('2d'); x.translate(r.width / 2, r.height / 2); x.rotate(quarter * Math.PI / 2); x.drawImage(cv, -cv.width / 2, -cv.height / 2);
+    return r;
+  };
   // Redresse et recadre : rot = quarts de tour supplémentaires choisis par l'utilisateur
   function render(img, r, rot = 0, max = 2000) {
+    if (r && r.quad) { try { return turn(warp(img, r.quad, r.sure, max), rot % 4); } catch (e) {} }
     const base = r || { cx: img.naturalWidth / 2, cy: img.naturalHeight / 2, w: img.naturalWidth, h: img.naturalHeight, ang: 0 };
     const inset = r ? 0.004 : 0;                   // grignote un poil pour ne laisser aucun liseré de fond
     let w = base.w * (1 - 2 * inset), h = base.h * (1 - 2 * inset);
@@ -139,7 +250,7 @@ const Scan = (() => {
       z.querySelector('[data-a=mode]').disabled = !r;
       const dv = r ? Math.abs(r.ang * 180 / Math.PI) : 0, deg = dv.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
       z.querySelector('.cm').textContent = !r ? 'Carte non détectée (le fond touche la carte ou manque de contraste) : le scan sera envoyé tel quel.'
-        : useCrop ? 'Carte détectée, recadrée bord à bord' + (dv >= 0.1 ? ' et redressée de ' + deg + '°' : '') + '.' + (r.sure ? '' : ' Vérifie le résultat : la forme trouvée ne ressemble pas tout à fait à une carte.')
+        : useCrop ? 'Carte détectée, recadrée bord à bord' + (dv >= 0.1 ? ', redressée de ' + deg + '°' : '') + (r.persp > 0.01 ? ', perspective corrigée' : '') + '.' + (r.sure ? '' : ' Vérifie le résultat : la forme trouvée ne ressemble pas tout à fait à une carte.')
         : 'Original, sans recadrage.';
     };
     draw();
@@ -192,5 +303,5 @@ const Scan = (() => {
     seg.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) pick(b.dataset.v); });
     if (!hasOfficial) pick(sides[0]);
   }
-  return { mime, url, prepare, zoom, mount, review, detect, render, loadImg };
+  return { mime, url, prepare, zoom, mount, review, detect, render, loadImg, warp };
 })();
