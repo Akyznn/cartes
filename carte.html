@@ -84,7 +84,9 @@ async function card() {
   const imgs = [];
   if (c.image) imgs.push(c.image + '/high.webp');
   if (pcSet) imgs.push('https://pokecardex-scans.b-cdn.net/sets/' + pcSet + '/FR/' + pcNum + '.jpg?class=hd');
-  try { const en = await get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(id)); if (en.image) imgs.push(en.image + '/high.webp'); } catch (e) {}
+  // Cardmarket nomme ses produits en anglais : on récupère le nom anglais de la carte pour la recherche
+  let enName = '';
+  try { const en = await get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(id)); enName = en.name || ''; if (en.image) imgs.push(en.image + '/high.webp'); } catch (e) {}
   const total = c.set?.cardCount?.official;
   const num = c.localId + (total && !/^[A-Z]/.test(c.localId) ? '/' + total : '');
   const p = c.pricing?.cardmarket || {};
@@ -93,7 +95,7 @@ async function card() {
   const h = p.trend == null && p['trend-holo'] != null ? '-holo' : '';
   const hv = p['trend' + h] ?? p['avg' + h] ?? null, hd = p['trend' + h] != null && p['avg30' + h] ? (p['trend' + h] - p['avg30' + h]) / p['avg30' + h] : null;
   const rows = [['Extension', c.set?.name], ['Numéro', num], ['Rareté', c.rarity], ['Illustrateur', c.illustrator], ['Type', (c.types || []).join(', ')], ['PV', c.hp]];
-  const cm = 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(c.name + ' ' + c.localId) + '&language=2&minCondition=2';
+  const cm = (/^https:\/\/www\.cardmarket\.com\//.test(ex.u || '') && ex.u) || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(enName || c.name) + '&language=2&minCondition=2';
   document.title = c.name + ' · ' + (c.set?.name || '');
   m.innerHTML =
     (imgs.length ? Holo.markup('<img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '">', Holo.cls(c.rarity, c.localId, total)) : '') +
