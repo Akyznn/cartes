@@ -22,11 +22,13 @@ const Pdf = (() => {
     return lines.map((l) => { while (width(l, size, bold) > maxW && l.length > 2) l = l.slice(0, -2) + '…'; return l; });
   }
   // Une page = une suite d'ordres de dessin, en mm depuis le coin haut-gauche
-  function page() {
-    const ops = [];
-    const Y = (y) => 841.89 - y * MM;
+  // Une page = une suite d'ordres de dessin, en mm depuis le coin haut-gauche (A4 par défaut)
+  function page(wmm = 210, hmm = 297) {
+    const ops = [], PH = hmm * MM;
+    const Y = (y) => PH - y * MM;
     return {
-      ops,
+      ops, w: wmm * MM, h: PH,
+      dash(x1, y1, x2, y2, gray = 0.55, lw = 0.3) { ops.push(f(gray) + ' G ' + f(lw) + ' w [2 2] 0 d ' + f(x1 * MM) + ' ' + f(Y(y1)) + ' m ' + f(x2 * MM) + ' ' + f(Y(y2)) + ' l S [] 0 d'); },
       rect(x, y, w, h, gray = 0) { ops.push(f(gray) + ' g ' + f(x * MM) + ' ' + f(Y(y + h)) + ' ' + f(w * MM) + ' ' + f(h * MM) + ' re f'); },
       stroke(x, y, w, h, gray = 0.8, lw = 0.2) { ops.push(f(gray) + ' G ' + f(lw) + ' w ' + f(x * MM) + ' ' + f(Y(y + h)) + ' ' + f(w * MM) + ' ' + f(h * MM) + ' re S'); },
       text(t, x, y, size, bold, gray = 0) { ops.push(f(gray) + ' g BT /' + (bold ? 'F2' : 'F1') + ' ' + f(size) + ' Tf ' + f(x * MM) + ' ' + f(Y(y)) + ' Td (' + esc(t) + ') Tj ET'); },
@@ -53,7 +55,7 @@ const Pdf = (() => {
     const kids = [];
     pages.forEach((pg, n) => {
       const po = 5 + n * 2, co = po + 1, stream = pg.ops.join('\n');
-      objs[po] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + co + ' 0 R >>';
+      objs[po] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + f(pg.w) + ' ' + f(pg.h) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + co + ' 0 R >>';
       objs[co] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
       kids.push(po + ' 0 R');
     });

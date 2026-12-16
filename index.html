@@ -172,9 +172,9 @@ body:not(.guest) .guestonly{display:none!important}
   <section class="stack"><h3>CODES DE RANGEMENT À IMPRIMER</h3>
     <p class="mute" style="margin:0;font-size:14px">Un code-barres par fiche : scanne-le avec le bouton code-barres en haut de l’app (ou une douchette) et la fiche s’ouvre. Le code court (ex. #35CACF) et le numéro sous le code-barres fonctionnent aussi dans la recherche.</p>
     <label class="mute" style="font-size:13px">Quelles fiches ?<select id="pcScope"><option value="sel" data-l="Ma sélection">Ma sélection</option><option value="new" data-l="Pas encore imprimées">Pas encore imprimées</option><option value="all" data-l="Toute la collection">Toute la collection</option><option value="carte" data-l="Toutes les cartes">Toutes les cartes</option><option value="scelle" data-l="Tout le scellé">Tout le scellé</option></select></label>
-    <label class="mute" style="font-size:13px">Planche d’étiquettes<select id="pcFmt"><option value="L7160">A4 · 21 étiquettes 63,5 × 38,1 mm (Avery L7160)</option><option value="L7651">A4 · 65 mini étiquettes 38,1 × 21,2 mm (Avery L7651)</option></select></label>
-    <label class="mute" style="font-size:13px">Commencer à l’étiquette n° (planche déjà entamée)<input id="pcSkip" type="number" min="1" value="1" inputmode="numeric"></label>
-    <label class="chk"><input type="checkbox" id="pcLines"> Tracer les contours (pour découper sur papier normal)</label>
+    <label class="mute" style="font-size:13px">Planche d’étiquettes<select id="pcFmt"><option value="L7160">A4 · 21 étiquettes 63,5 × 38,1 mm (Avery L7160)</option><option value="L7651">A4 · 65 mini étiquettes 38,1 × 21,2 mm (Avery L7651)</option><option value="T55">Rouleau thermique 55 mm (étiquettes empilées)</option></select></label>
+    <label class="mute" style="font-size:13px" id="pcSkipL">Commencer à l’étiquette n° (planche déjà entamée)<input id="pcSkip" type="number" min="1" value="1" inputmode="numeric"></label>
+    <label class="chk" id="pcLinesL"><input type="checkbox" id="pcLines"> Tracer les contours (pour découper sur papier normal)</label>
     <button class="pri" id="pcGo">Créer le PDF à imprimer</button>
     <span class="mute" id="pcMsg" style="font-size:13px">Pour une seule étiquette sur l’imprimante thermique : bouton « Code de rangement » dans la fiche.</span>
   </section>
@@ -272,7 +272,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161646'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161657'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -736,25 +736,46 @@ async function thermalCode(it) {
 const SHEETS = {
   L7160: { label: 'A4 · 21 étiquettes 63,5 × 38,1 mm (Avery L7160 / J8160)', cols: 3, rows: 7, w: 63.5, h: 38.1, left: 7.2, top: 15.1, dx: 66.04, dy: 38.1 },
   L7651: { label: 'A4 · 65 mini étiquettes 38,1 × 21,2 mm (Avery L7651 / J8651)', cols: 5, rows: 13, w: 38.1, h: 21.2, left: 4.7, top: 10.7, dx: 40.64, dy: 21.2 },
+  T55: { label: 'Rouleau thermique 55 mm (étiquettes empilées)', strip: true, w: 55, h: 34 },
 };
+// Rouleau thermique : une bande de 55 mm de large, étiquettes empilées et pointillés de découpe
+// (pages de 2 m au plus, la limite pratique des lecteurs PDF étant d'environ 5 m)
+function stripPdf(list) {
+  const S = SHEETS.T55, per = Math.floor(2000 / S.h), pages = [];
+  for (let i = 0; i < list.length; i += per) {
+    const chunk = list.slice(i, i + per), pg = Pdf.page(S.w, chunk.length * S.h);
+    chunk.forEach((it, n) => {
+      const y = n * S.h;
+      if (n) pg.dash(2, y, S.w - 2, y);
+      drawLabel(pg, it, 0, y, S.w, S.h, false);
+    });
+    pages.push(pg);
+  }
+  return Pdf.make(pages);
+}
+// Une étiquette : nom, extension et numéro, code-barres centré, code court et numéro dessous
+function drawLabel(pg, it, x, y, w, h, small) {
+  const pad = small ? 1.8 : 3, tw = w - 2 * pad;
+  const nameSize = small ? 6.4 : 10, subSize = small ? 5 : 7.2, codeSize = small ? 5.4 : 7.5;
+  let ty = y + pad + nameSize * 0.3;
+  Pdf.wrap(it.name, nameSize, true, tw * Pdf.MM, small ? 1 : 2).forEach((l) => { pg.text(l, x + pad, ty, nameSize, true); ty += nameSize * 0.4; });
+  Pdf.wrap(sub(it), subSize, false, tw * Pdf.MM, 1).forEach((l) => { pg.text(l, x + pad, ty + (small ? 0.1 : 0.4), subSize, false, 0.25); });
+  // code-barres centré, zone blanche de 4 mm de chaque côté (2,5 mm sur les mini étiquettes)
+  const d = Bar.digitsOf(it.id), quiet = small ? 2.5 : 4, bw = Math.min(w - 2 * quiet, small ? 30 : 46), bx = x + (w - bw) / 2;
+  const bh = small ? 7.2 : 13, by = y + h - pad - bh - codeSize * 0.42;
+  for (const [p, bwid] of Bar.bars(d)) pg.rect(bx + p * bw, by, bwid * bw, bh);
+  const label = codeOf(it) + '  ·  ' + d;
+  pg.text(label, x + w / 2 - Pdf.textWidth(label, codeSize, true) / Pdf.MM / 2, y + h - pad + 0.2, codeSize, true);
+}
 function sheetPdf(list, fmt, skip, outline) {
+  if (SHEETS[fmt].strip) return stripPdf(list);
   const S = SHEETS[fmt], per = S.cols * S.rows, pages = [];
   let slot = skip;
   for (const it of list) {
     if (!pages.length || slot % per === 0) pages.push(Pdf.page());
     const pg = pages[pages.length - 1], n = slot % per, x = S.left + (n % S.cols) * S.dx, y = S.top + Math.floor(n / S.cols) * S.dy;
     if (outline) pg.stroke(x, y, S.w, S.h);
-    const small = S.h < 30, pad = small ? 1.8 : 3, tw = S.w - 2 * pad;
-    const nameSize = small ? 6.4 : 10, subSize = small ? 5 : 7.2, codeSize = small ? 5.4 : 7.5;
-    let ty = y + pad + nameSize * 0.3;
-    Pdf.wrap(it.name, nameSize, true, tw * Pdf.MM, small ? 1 : 2).forEach((l) => { pg.text(l, x + pad, ty, nameSize, true); ty += nameSize * 0.4; });
-    Pdf.wrap(sub(it), subSize, false, tw * Pdf.MM, 1).forEach((l) => { pg.text(l, x + pad + 0, ty + (small ? 0.1 : 0.4), subSize, false, 0.25); });
-    // code-barres centré, zone blanche de 4 mm de chaque côté (2,5 mm sur les mini étiquettes)
-    const d = Bar.digitsOf(it.id), quiet = small ? 2.5 : 4, bw = Math.min(S.w - 2 * quiet, small ? 30 : 46), bx = x + (S.w - bw) / 2;
-    const bh = small ? 7.2 : 13, by = y + S.h - pad - bh - codeSize * 0.42;
-    for (const [p, w] of Bar.bars(d)) pg.rect(bx + p * bw, by, w * bw, bh);
-    const label = codeOf(it) + '  ·  ' + d;
-    pg.text(label, x + S.w / 2 - Pdf.textWidth(label, codeSize, true) / Pdf.MM / 2, y + S.h - pad + 0.2, codeSize, true);
+    drawLabel(pg, it, x, y, S.w, S.h, S.h < 30);
     slot++;
   }
   return Pdf.make(pages);
@@ -764,16 +785,16 @@ async function printCodes() {
   const btn = $('#pcGo'), msg = $('#pcMsg'), scope = $('#pcScope').value, fmt = $('#pcFmt').value;
   if (codeReady) {
     const ok = await sendFile(codeReady.blob, codeReady.name);
-    if (ok) { codeReady.ids.forEach((id) => printed.add(id)); if (scope === 'sel') printSel.clear(); saveSets(); renderPrintCount(); msg.textContent = 'PDF envoyé ✓ Imprime-le à 100 % (taille réelle), sans « ajuster à la page ».'; }
+    if (ok) { codeReady.ids.forEach((id) => printed.add(id)); if (scope === 'sel') printSel.clear(); saveSets(); renderPrintCount(); msg.textContent = SHEETS[fmt].strip ? 'PDF envoyé ✓ Imprime-le en 55 mm de large, à 100 %, puis coupe sur les pointillés.' : 'PDF envoyé ✓ Imprime-le à 100 % (taille réelle), sans « ajuster à la page ».'; }
     codeReady = null; btn.textContent = 'Créer le PDF à imprimer'; return;
   }
   const list = printList(scope);
   if (!list.length) { msg.textContent = 'Aucune fiche à imprimer pour ce choix.'; return; }
-  const skip = Math.max(0, Math.min(SHEETS[fmt].cols * SHEETS[fmt].rows - 1, (parseInt($('#pcSkip').value, 10) || 1) - 1));
+  const skip = SHEETS[fmt].strip ? 0 : Math.max(0, Math.min(SHEETS[fmt].cols * SHEETS[fmt].rows - 1, (parseInt($('#pcSkip').value, 10) || 1) - 1));
   const blob = sheetPdf(list, fmt, skip, $('#pcLines').checked);
   codeReady = { blob, ids: list.map((i) => i.id), name: 'codes-' + fmt + '-' + stamp() + '.pdf' };
   btn.textContent = 'PDF prêt (' + list.length + ' étiquette' + (list.length > 1 ? 's' : '') + ') : appuie pour l’enregistrer';
-  msg.textContent = 'Ouvre-le puis imprime à 100 %, sur la planche d’étiquettes.';
+  msg.textContent = SHEETS[fmt].strip ? 'Une bande de 55 mm × ' + Math.round(list.length * SHEETS[fmt].h / 10) + ' cm, à imprimer à 100 %.' : 'Ouvre-le puis imprime à 100 %, sur la planche d’étiquettes.';
 }
 const sortForPrint = (l) => [...l].sort((a, b) => (a.kind === 'carte' ? 0 : 1) - (b.kind === 'carte' ? 0 : 1) || setOf(a).localeCompare(setOf(b), 'fr') || String(a.localId || '').localeCompare(String(b.localId || ''), 'fr', { numeric: true }) || a.name.localeCompare(b.name, 'fr'));
 function printList(scope) {
@@ -787,7 +808,11 @@ function renderPrintCount() {
   [...o.options].forEach((op) => { op.textContent = op.dataset.l + ' (' + n(op.value) + ')'; });
 }
 $('#pcGo').addEventListener('click', printCodes);
-['#pcScope', '#pcFmt', '#pcSkip', '#pcLines'].forEach((s2) => $(s2).addEventListener('change', () => { codeReady = null; $('#pcGo').textContent = 'Créer le PDF à imprimer'; }));
+['#pcScope', '#pcFmt', '#pcSkip', '#pcLines'].forEach((s2) => $(s2).addEventListener('change', () => {
+  codeReady = null; $('#pcGo').textContent = 'Créer le PDF à imprimer';
+  const strip = !!SHEETS[$('#pcFmt').value].strip;   // le rouleau n'a ni case de départ ni contours
+  show($('#pcSkipL'), !strip); show($('#pcLinesL'), !strip);
+}));
 
 // Code saisi ou scanné (8 chiffres du code-barres, ou #35CACF) → fiche
 const matchCode = (i, v) => { const t = String(v).trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase(); return /^\d{8}$/.test(t) ? Bar.digitsOf(i.id) === t : t.length >= 4 && i.id.startsWith(t); };
