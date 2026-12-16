@@ -27,21 +27,56 @@ h2{font:600 13px Inter,sans-serif;letter-spacing:.04em;color:var(--mute);margin-
 .prices div:first-child b{color:var(--acc)}
 a.btn{display:flex;align-items:center;justify-content:center;height:48px;border-radius:12px;background:var(--acc);color:#111318;font-weight:600;text-decoration:none}
 a.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.pic.sq{aspect-ratio:1;border-radius:14px}.pic.sq img{object-fit:contain;padding:8px}
+button{font:inherit;font-size:16px;height:46px;border-radius:12px;padding:0 16px;cursor:pointer}
+button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
+.hide{display:none!important}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.hprice{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1px;padding-top:4px}
+.hprice b{font-family:'Space Grotesk',sans-serif;font-size:26px;line-height:1.1;color:var(--acc)}
+.hprice span{font-size:12px}
+.up{color:#7ee0a1}.down{color:#ff9b8a}
 </style>
 </head>
 <body>
 <main id="m"><p class="mute">Chargement de la carte…</p></main>
+<script src="holo.js"></script>
 <script>
 {
-// Page publique d'une carte (QR code des étiquettes) : uniquement des données publiques TCGdex, rien de la collection
+// Page publique d'une carte (QR code, tag NFC, lien de partage) : données publiques TCGdex
+// + éventuellement un instantané de l'exemplaire placé dans le # par le propriétaire (jamais envoyé au serveur)
 const m = document.getElementById('m');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
 const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
 const LABELS = { trend: 'Tendance', avg: 'Prix moyen', low: 'Plus bas', avg1: 'Moyenne 1 j', avg7: 'Moyenne 7 j', avg30: 'Moyenne 30 j' };
-// #<id TCGdex>[/<code PokéCardex>/<numéro>]
-const [id, pcSet, pcNum] = decodeURIComponent(location.hash.slice(1)).split('/');
-(async () => {
+const box = (rows) => '<div class="box">' + rows.filter((r) => r[1] !== undefined && r[1] !== null && r[1] !== '').map(([k, v]) => '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') + '</div>';
+const head = (name, sub, v, lab, d) => '<div class="dhead"><div><h1>' + esc(name) + '</h1><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(sub) + '</p></div>' +
+  (v != null ? '<div class="hprice"><b>' + eur(v) + '</b><span class="mute">' + esc(lab) + '</span>' +
+    (d != null && Math.abs(d) >= 0.005 ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ +' : '▼ ') + (d * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' % /30 j</span>' : '') + '</div>' : '') + '</div>';
+// #<id TCGdex>[/<code PokéCardex>/<numéro>][|<exemplaire>]  ou  #p|<produit scellé>
+const [ref, extra] = decodeURIComponent(location.hash.slice(1)).split('|');
+let ex = {};
+try { if (extra) ex = JSON.parse(decodeURIComponent(escape(atob(extra.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { ex = {}; }
+const exemplaire = (rows) => rows.some((r) => r[1]) ? '<section><h2>EXEMPLAIRE PARTAGÉ</h2>' + box(rows) + '</section>' : '';
+
+function product() {
+  const p = ex;
+  if (!p.n) { m.innerHTML = '<p class="mute">Produit introuvable.</p>'; return; }
+  document.title = p.n;
+  const cote = typeof p.v === 'number' ? p.v : null;
+  const cm = p.u || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(p.x || p.n) + '&language=2';
+  m.innerHTML =
+    (p.i ? '<div class="pic sq"><img src="' + esc(p.i) + '" alt="' + esc(p.n) + '"></div>' : '') +
+    head(p.n, p.s || '', cote ?? p.m ?? null, cote != null ? 'Cote' : 'MSRP') +
+    '<section><h2>INFOS DU PRODUIT</h2>' + box([['Produit', p.t], ['Extension', p.s], ['Contenu', p.k], ['Sortie', p.r], ['Boosters', p.b], ['Prix public (MSRP)', p.m != null ? eur(p.m) : '']]) + '</section>' +
+    exemplaire([['État', p.c], ['Langue', p.l], ['Blister', p.e], ['Quantité', p.q ? '×' + p.q : '']]) +
+    (cote != null ? '<p class="mute" style="margin:0">Cote Cardmarket ' + esc(p.d ? 'relevée le ' + new Date(p.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'saisie par le collectionneur') + '.</p>' : '') +
+    '<a class="btn" href="' + esc(cm) + '" target="_blank" rel="noopener">Voir sur Cardmarket</a>';
+}
+
+async function card() {
+  const [id, pcSet, pcNum] = ref.split('/');
   if (!id) { m.innerHTML = '<p class="mute">Aucune carte indiquée.</p>'; return; }
   let c;
   try { c = await get('https://api.tcgdex.net/v2/fr/cards/' + encodeURIComponent(id)); }
@@ -55,19 +90,24 @@ const [id, pcSet, pcNum] = decodeURIComponent(location.hash.slice(1)).split('/')
   const p = c.pricing?.cardmarket || {};
   const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && !['updated', 'unit', 'idProduct'].includes(k)).sort((a, b) => (a.startsWith('trend') ? -1 : 0) - (b.startsWith('trend') ? -1 : 0));
   const lab = (k) => (LABELS[k.replace('-holo', '')] || k) + (k.endsWith('-holo') ? ' (holo)' : '');
-  const rows = [['Extension', c.set?.name], ['Numéro', num], ['Rareté', c.rarity], ['Illustrateur', c.illustrator], ['Type', (c.types || []).join(', ')], ['PV', c.hp]].filter((r) => r[1]);
+  const h = p.trend == null && p['trend-holo'] != null ? '-holo' : '';
+  const hv = p['trend' + h] ?? p['avg' + h] ?? null, hd = p['trend' + h] != null && p['avg30' + h] ? (p['trend' + h] - p['avg30' + h]) / p['avg30' + h] : null;
+  const rows = [['Extension', c.set?.name], ['Numéro', num], ['Rareté', c.rarity], ['Illustrateur', c.illustrator], ['Type', (c.types || []).join(', ')], ['PV', c.hp]];
   const cm = 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(c.name + ' ' + c.localId) + '&language=2&minCondition=2';
   document.title = c.name + ' · ' + (c.set?.name || '');
   m.innerHTML =
-    (imgs.length ? '<div class="pic"><img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '"></div>' : '') +
-    '<div><h1>' + esc(c.name) + '</h1><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc((c.set?.name || '') + ' · ' + num) + '</p></div>' +
-    '<section><h2>INFOS DE LA CARTE</h2><div class="box">' + rows.map(([k, v]) => '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') + '</div></section>' +
+    (imgs.length ? Holo.markup('<img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '">', Holo.cls(c.rarity, c.localId, total)) : '') +
+    head(c.name, (c.set?.name || '') + ' · ' + num, hv, p['trend' + h] != null ? 'Tendance' : 'Prix moyen', hd) +
+    exemplaire([['État', ex.c], ['Langue', ex.l], ['Gradée', ex.g], ['Quantité', ex.q ? '×' + ex.q : '']]) +
+    '<section><h2>INFOS DE LA CARTE</h2>' + box(rows) + '</section>' +
     '<section><h2>COTE CARDMARKET</h2>' + (ks.length ? '<div class="prices">' + ks.map((k) => '<div><b>' + eur(p[k]) + '</b><span class="mute">' + esc(lab(k)) + '</span></div>').join('') + '</div>' : '<p class="mute">Pas de cote disponible.</p>') + '</section>' +
     '<a class="btn" href="' + esc(cm) + '" target="_blank" rel="noopener">Voir sur Cardmarket</a>' +
     '<p class="mute" style="text-align:center;margin:0">Données publiques TCGdex</p>';
   const img = document.getElementById('img');
   if (img) { let n = 0; img.addEventListener('error', () => { n++; if (imgs[n]) img.src = imgs[n]; }); }
-})();
+  if (imgs.length) Holo.attach();
+}
+(ref === 'p' ? product : card)();
 }
 </script>
 </body>

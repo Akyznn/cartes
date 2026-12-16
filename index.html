@@ -116,6 +116,11 @@ h3{font-family:Inter,sans-serif;font-size:13px;font-weight:600;letter-spacing:.0
 .photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .photos img{width:100%;border-radius:12px;display:block}
 a{color:var(--acc)}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.hprice{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1px;padding-top:2px}
+.hprice b{font-family:'Space Grotesk',sans-serif;font-size:26px;line-height:1.1;color:var(--acc)}
+.hprice span{font-size:12px}
+.up{color:#7ee0a1}.down{color:#ff9b8a}
 </style>
 <style>
 body.guest .owner{display:none!important}
@@ -131,8 +136,8 @@ body:not(.guest) .guestonly{display:none!important}
   <h2 style="font-size:28px">Partage et réglages</h2>
   <p class="err" id="setNoTok"></p>
   <section class="stack"><h3>CONNEXION GITHUB</h3>
-    <div id="ghOn" class="stack"><p style="margin:0">Connecté : tes modifications s’enregistrent directement depuis l’app.</p><button id="logout" style="align-self:flex-start">Déconnecter GitHub</button></div>
-    <div id="ghOff" class="stack"><p class="mute" style="margin:0">Colle ici ton jeton GitHub (il commence par github_pat_) pour enregistrer tes modifications depuis l’app.</p><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Jeton GitHub"><button class="pri" id="saveTok">Enregistrer le jeton</button><span class="err" id="tokMsg"></span></div>
+    <div id="ghOn" class="stack"><p style="margin:0">Connecté : tes modifications s’enregistrent directement depuis l’app, sur tous tes appareils (le jeton est rangé dans ton coffre, chiffré par ton mot de passe).</p><button id="logout" style="align-self:flex-start">Déconnecter GitHub</button></div>
+    <div id="ghOff" class="stack"><p class="mute" style="margin:0">Colle ici ton jeton GitHub (il commence par github_pat_) pour enregistrer tes modifications depuis l’app. Une seule fois : il sera ensuite retrouvé sur tous tes appareils avec ton mot de passe.</p><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="Jeton GitHub"><button class="pri" id="saveTok">Enregistrer le jeton</button><span class="err" id="tokMsg"></span></div>
   </section>
   <section class="stack"><h3>PARTAGER MA COLLECTION</h3>
     <p class="mute" style="margin:0">Crée un lien pour un ami : il verra ta collection en lecture seule (sans tes prix payés ni tes notes), sans mot de passe et sans pouvoir rien modifier. Le secret est dans le lien lui-même et n’est jamais envoyé au serveur.</p>
@@ -150,24 +155,6 @@ body:not(.guest) .guestonly{display:none!important}
 
 <div id="detail" class="hide" role="dialog" aria-modal="true" aria-label="Fiche"><div class="wrap" id="detailBody"></div></div>
 
-<style>
-/* Visualiseur holo : couches empilées (carte, reflet arc-en-ciel, paillettes, éclat) pilotées par le doigt ou le gyroscope */
-.hc{--rx:0deg;--ry:0deg;--mx:50%;--my:50%;--bgx:50%;--bgy:50%;--o:0;width:min(300px,78%);align-self:center;aspect-ratio:63/88;perspective:900px;touch-action:none;margin-top:6px}
-.hc-in{position:relative;width:100%;height:100%;border-radius:4.6%/3.3%;overflow:hidden;transform:rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;box-shadow:0 30px 60px -20px rgba(0,0,0,.9),0 0 30px rgba(245,197,66,calc(var(--o)*.25));will-change:transform}
-.hc-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.hc-shine,.hc-spark,.hc-glare{position:absolute;inset:0;pointer-events:none}
-.hc-shine{background-image:repeating-linear-gradient(110deg,hsl(0 100% 72%) 0%,hsl(55 100% 70%) 4%,hsl(120 100% 70%) 8%,hsl(185 100% 70%) 12%,hsl(250 100% 75%) 16%,hsl(310 100% 72%) 20%,hsl(360 100% 72%) 24%),repeating-linear-gradient(-45deg,#0e152e 0%,hsl(180 10% 60%) 3.8%,hsl(180 29% 66%) 4.5%,hsl(180 10% 60%) 5.2%,#0e152e 10%,#0e152e 12%);background-size:300% 300%,220% 220%;background-position:var(--bgx) var(--bgy),var(--bgx) var(--bgy);background-blend-mode:hue;mix-blend-mode:color-dodge;filter:brightness(.75) contrast(1.35) saturate(1.5);opacity:calc(var(--o)*.95)}
-.hc-spark,.hc-spark2{mix-blend-mode:color-dodge;filter:brightness(1.3) hue-rotate(calc(var(--ry)*10))}
-.hc-spark{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='2' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='luminanceToAlpha' result='l'/%3E%3CfeComponentTransfer in='l' result='a'%3E%3CfeFuncA type='discrete' tableValues='0 0 0 .5 1'/%3E%3C/feComponentTransfer%3E%3CfeFlood flood-color='white'/%3E%3CfeComposite in2='a' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/64px 64px;-webkit-mask-image:radial-gradient(circle at var(--mx) var(--my),#000 0%,rgba(0,0,0,.45) 22%,transparent 55%);mask-image:radial-gradient(circle at var(--mx) var(--my),#000 0%,rgba(0,0,0,.45) 22%,transparent 55%);opacity:calc(.2 + var(--o)*.9)}
-.hc-spark2{position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2' numOctaves='2' seed='11' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='luminanceToAlpha' result='l'/%3E%3CfeComponentTransfer in='l' result='a'%3E%3CfeFuncA type='discrete' tableValues='0 0 0 .5 1'/%3E%3C/feComponentTransfer%3E%3CfeFlood flood-color='white'/%3E%3CfeComposite in2='a' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/72px 72px;-webkit-mask-image:repeating-linear-gradient(115deg,transparent 0%,transparent 5%,#000 8%,transparent 11%);mask-image:repeating-linear-gradient(115deg,transparent 0%,transparent 5%,#000 8%,transparent 11%);-webkit-mask-size:300% 300%;mask-size:300% 300%;-webkit-mask-position:var(--bgx) var(--bgy);mask-position:var(--bgx) var(--bgy);opacity:calc(var(--o)*.85)}
-.hc-glare{background:radial-gradient(farthest-corner circle at var(--mx) var(--my),rgba(255,255,255,.75) 8%,rgba(255,255,255,.35) 25%,rgba(0,0,0,.45) 90%);mix-blend-mode:overlay;opacity:calc(.25 + var(--o)*.6)}
-/* Holo classique : seulement la fenêtre de l'illustration */
-/* Holo classique : fenêtre de l'illustration, bords fondus */
-.hc.art .hc-shine,.hc.art .hc-spark2{-webkit-mask-image:linear-gradient(to bottom,transparent 8%,#000 14%,#000 46%,transparent 52%);mask-image:linear-gradient(to bottom,transparent 8%,#000 14%,#000 46%,transparent 52%)}
-.hc.art .hc-spark{display:none}
-/* Carte commune : juste l'éclat */
-.hc.plain .hc-shine,.hc.plain .hc-spark,.hc.plain .hc-spark2{display:none}
-</style>
 
 
 <style>
@@ -175,24 +162,62 @@ body:not(.guest) .guestonly{display:none!important}
 .views button{height:40px;border:0;border-radius:10px;font-weight:500}
 .views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #dash{display:flex;flex-direction:column;gap:22px;margin-top:18px}
-#dash h2{font-size:22px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#dash>h2{font-size:22px;margin-top:10px}
+#dash h3{margin-bottom:12px}
+.hero-d{display:flex;flex-direction:column;gap:4px;padding:18px;border-radius:16px;background:linear-gradient(135deg,#232733,#1B1E26);border:1px solid var(--line)}
+.hero-d>b{font-family:'Space Grotesk',sans-serif;font-size:40px;line-height:1.1;letter-spacing:-.01em}
+.hero-d>span{font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:600px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tiles div{background:var(--card);border-radius:12px;padding:12px}
-.tiles b{display:block;font-family:'Space Grotesk',sans-serif;font-size:21px}
-.tiles span{font-size:12px;color:var(--mute)}
+.tiles b{display:block;font-family:'Space Grotesk',sans-serif;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tiles b span{font-size:15px}
+.tiles>div>span{font-size:12px;color:var(--mute)}
 .up{color:#7ee0a1}.down{color:#ff9b8a}
-.bars{display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:14px;padding:14px}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
-.bar i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.bar i::after{content:'';display:block;height:100%;width:var(--w);background:var(--acc);border-radius:3px}
-.bar span:last-of-type{color:var(--mute);white-space:nowrap}
-.top{display:flex;flex-direction:column;gap:6px}
+.panel{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel h3{margin:0}
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart .axis{stroke:var(--line);stroke-width:1}
+.chart .ln{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .area{fill:rgba(245,197,66,.10)}
+.chart .dot{fill:var(--acc);stroke:var(--card);stroke-width:2}
+.chart .val{fill:var(--ink);font:600 11.5px Inter,sans-serif}
+.chart .lab{fill:var(--mute);font:400 11px Inter,sans-serif}
+.chart .hit{cursor:pointer}
+.split{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden}
+.split i{min-width:3px;cursor:pointer}
+.legend{display:flex;flex-direction:column;gap:2px}
+.legend div{display:grid;grid-template-columns:10px minmax(0,1fr) auto 40px;gap:10px;align-items:center;font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+.legend div:last-child{border:0}
+.legend i{width:10px;height:10px;border-radius:3px}
+.legend span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legend b{font-weight:600}.legend em{font-style:normal;color:var(--mute);text-align:right;font-size:13px}
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14px;cursor:default}
+.bar>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar>span:last-of-type{color:var(--mute);white-space:nowrap;font-size:13px}.bar b{color:var(--ink);font-weight:600;font-size:14px}
+.bar i{grid-column:1/-1;height:8px;border-radius:4px;background:#232733;overflow:hidden}
+.bar i::after{content:'';display:block;height:100%;width:var(--w);background:var(--acc);border-radius:4px}
+.cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;height:170px;align-items:end}
+.cols>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+.cols b{font:600 13px Inter,sans-serif}
+.cols i{width:100%;max-width:44px;height:calc(var(--h) * .8);min-height:0;background:var(--acc);border-radius:4px 4px 0 0}
+.cols span{font-size:11px;color:var(--mute);text-align:center;white-space:nowrap;border-top:1px solid var(--line);width:100%;padding-top:4px}
+.top{display:flex;flex-direction:column;gap:2px}
 .btnlink{display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;text-align:center;font-size:15px}
-.top button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;height:auto;min-height:44px;padding:8px 12px;background:var(--card);border:0;border-radius:12px;text-align:left}
-.top button b{font-weight:600}.top button em{font-style:normal;color:var(--acc);font-weight:600}
+.top button{display:grid;grid-template-columns:22px 34px minmax(0,1fr) auto;gap:10px;align-items:center;height:auto;min-height:56px;padding:6px 4px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left}
+.top button:last-child{border-bottom:0}
+.top button b{font-weight:600}
+.tt{position:relative;width:34px;aspect-ratio:63/88;border-radius:3px;overflow:hidden;background:#232733}.tt.sq{aspect-ratio:1}
+.tt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tt.sq img{object-fit:contain}
+.rt{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.rt em{font-style:normal;color:var(--acc);font-weight:600;white-space:nowrap}.rt small{font-size:12px;white-space:nowrap}
+.rt em.up{color:#7ee0a1}.rt em.down{color:#ff9b8a}
+#tip{position:fixed;z-index:20;pointer-events:none;background:#EEF0F4;color:#111318;font-size:13px;font-weight:500;padding:6px 10px;border-radius:8px;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 </style>
 <script src="qr.js"></script>
 <script src="crypto.js"></script>
+<script src="holo.js"></script>
 <script>
 {
 const $ = (s) => document.querySelector(s);
@@ -200,9 +225,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (v) => typeof v === 'number' ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—';
 const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
-let pk8 = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
+let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612152346'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612160954'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -279,9 +304,16 @@ $('#lockForm').addEventListener('submit', async (e) => {
     $('#lockBtn').disabled = false; $('#lockBtn').textContent = 'Déverrouiller';
     return;
   }
-  $('#pw').value = '';
-  try { const t = localStorage.getItem('gh'); if (t) token = td.decode(await Vault.open(priv, JSON.parse(t))); } catch (e) { token = null; }
+  // Jeton GitHub : rangé dans keys.json, chiffré par ton mot de passe, donc le même sur tous tes appareils
+  ownerPw = pw; $('#pw').value = '';
+  const tokP = keys.tok ? Vault.unwrap(keys.tok, pw).then((b) => td.decode(b)).catch(() => null) : Promise.resolve(null);
   await loadItems();
+  token = await tokP;
+  if (!token) {
+    // ancien jeton gardé sur cet appareil : on le reprend et on le range dans le coffre pour les autres appareils
+    try { const t = localStorage.getItem('gh'); if (t) token = td.decode(await Vault.open(priv, JSON.parse(t))); } catch (e) { token = null; }
+    if (token) storeToken().catch(() => {});
+  }
   show($('#lock'), false); show($('#app'), true);
   resolveAll();
   loadThumbs();
@@ -395,16 +427,22 @@ function render() {
   $('#tabs').innerHTML = [['tout', 'Tout'], ['carte', 'Cartes'], ['scelle', 'Scellé']]
     .map(([id, l]) => '<button data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + l + '</button>').join('');
   const inTab = items.filter((i) => tab === 'tout' || i.kind === tab);
-  const opts = (sel, cur, all, label) => {
-    const vals = [...new Set(inTab.map(all).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr'));
-    if (cur && !vals.includes(cur)) cur = '';
-    $(sel).innerHTML = '<option value="">' + label + '</option>' + vals.map((v) => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+  // Valeurs préfixées c: (cartes) ou s: (scellé), rangées en deux groupes séparés dans « Tout »
+  const opts = (sel, cur, all, label, labC, labS) => {
+    const grp = (kind) => [...new Set(inTab.filter((i) => (i.kind === 'carte') === (kind === 'c')).map(all).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr')).map((v) => kind + ':' + v);
+    const gc = grp('c'), gs = grp('s');
+    if (cur && !gc.includes(cur) && !gs.includes(cur)) cur = '';
+    const o = (l) => l.map((v) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(v.slice(2)) + '</option>').join('');
+    const both = gc.length && gs.length;
+    $(sel).innerHTML = '<option value="">' + label + '</option>' +
+      (both ? '<optgroup label="' + labC + '">' + o(gc) + '</optgroup><optgroup label="' + labS + '">' + o(gs) + '</optgroup>' : o(gc) + o(gs));
     return cur;
   };
-  fSet = opts('#fSet', fSet, setOf, 'Toutes les extensions');
-  fRar = opts('#fRar', fRar, rarOf, tab === 'scelle' ? 'Tous les types' : 'Toutes les raretés');
+  fSet = opts('#fSet', fSet, setOf, 'Toutes les extensions', 'Extensions · cartes', 'Extensions · scellé');
+  fRar = opts('#fRar', fRar, rarOf, tab === 'scelle' ? 'Tous les types' : tab === 'carte' ? 'Toutes les raretés' : 'Raretés et types', 'Raretés des cartes', 'Types de produits scellés');
+  const pre = (i) => (i.kind === 'carte' ? 'c:' : 's:');
   const qq = q.toLowerCase();
-  const shown = inTab.filter((i) => (!fSet || setOf(i) === fSet) && (!fRar || rarOf(i) === fRar) &&
+  const shown = inTab.filter((i) => (!fSet || pre(i) + setOf(i) === fSet) && (!fRar || pre(i) + rarOf(i) === fRar) &&
     (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq)));
   const cmp = {
     'cote': (a, b) => (value(b) ?? -1) - (value(a) ?? -1),
@@ -518,10 +556,9 @@ async function openDetail(id) {
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
     (isCard && imgs.length
-      ? '<div class="' + holoClass(c, it) + '" id="hc"><div class="hc-in">' + imgTag(imgs, it.name) + '<div class="hc-shine"></div><div class="hc-spark"></div><div class="hc-spark2"></div><div class="hc-glare"></div></div></div>' +
-        '<div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:-4px"><button id="hcGyro" class="pri hide">Bouger avec le téléphone</button><p class="mute" id="hcHint" style="margin:0;text-align:center"></p></div>'
+      ? Holo.markup(imgTag(imgs, it.name), Holo.cls(c?.rarity || it.rarity, c?.localId || it.localId, c?.set?.cardCount?.official))
       : '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>') +
-    '<div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' +
+    '<div class="dhead"><div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' + headPrice(it, c) + '</div>' +
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
     '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
@@ -540,6 +577,7 @@ async function openDetail(id) {
       '</div>' +
     '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
+    '<div class="stack"><button class="pri" id="shareOne" type="button">Partager ' + (isCard ? 'cette carte' : 'ce produit') + '</button><span class="mute" id="shareMsg" style="font-size:13px">Lien en lecture seule : la fiche, son état et sa cote, sans ton prix payé, tes notes ni le reste de ta collection.</span></div>' +
     (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
       '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a></div>' +
       '<p class="mute" style="margin:0;font-size:13px">Le tag NFC ouvre la même fiche publique que le QR code de l’étiquette. Il faut l’app gratuite <a href="https://apps.apple.com/app/nfc-helper/id6472720100" target="_blank" rel="noopener">NFC Helper</a>.</p></div>' : '') +
@@ -549,8 +587,9 @@ async function openDetail(id) {
   document.body.style.overflow = 'hidden';
 
   $('#back').addEventListener('click', closeDetail);
-  if (isCard && imgs.length) attachHolo();
+  if (isCard && imgs.length) Holo.attach();
   if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(it, c));
+  $('#shareOne').addEventListener('click', () => shareOne(it, c));
   if (token) $('#save').addEventListener('click', saveEdit);
   else $('#copyEdit').addEventListener('click', copyEdit);
   if (myPhotos(it).length) {
@@ -565,9 +604,42 @@ async function openDetail(id) {
     });
   }
 }
+// Cote la plus parlante pour l'en-tête : tendance Cardmarket (et son écart avec la moyenne 30 j)
+function headPrice(it, c) {
+  let v = null, lab = '', d = null;
+  if (it.kind === 'carte') {
+    const p = cm(c), h = p.trend == null && p['trend-holo'] != null ? '-holo' : '';
+    if (p['trend' + h] != null) { v = p['trend' + h]; lab = 'Tendance'; const a = p['avg30' + h]; if (a) d = (v - a) / a; }
+    else if (p['avg' + h] != null) { v = p['avg' + h]; lab = 'Prix moyen'; }
+  } else if (typeof it.cardmarket?.price === 'number') { v = it.cardmarket.price; lab = 'Cote'; }
+  else if (it.msrp?.amount != null) { v = it.msrp.amount; lab = 'MSRP'; }
+  if (v == null) return '';
+  const dd = d == null || Math.abs(d) < 0.005 ? '' : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ +' : '▼ ') + (d * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' % /30 j</span>';
+  return '<div class="hprice"><b>' + eur(v) + '</b><span class="mute">' + esc(lab) + '</span>' + dd + '</div>';
+}
+// Lien de partage d'une seule fiche : la page publique carte.html + un instantané de l'exemplaire dans le # (jamais envoyé au serveur)
+const b64u = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+function shareUrl(it, c) {
+  const base = new URL('carte.html', location.href).href.split('#')[0];
+  if (it.kind === 'carte') {
+    return cardPageUrl(it) + '|' + b64u(clean({ c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '' }));
+  }
+  const img = it.image || '';
+  return base + '#p|' + b64u(clean({ n: it.name, s: it.setName, t: it.type, k: it.contents, r: it.release, i: /^https:/.test(img) ? img : '', v: it.cardmarket?.price, d: it.cardmarket?.date, m: it.msrp?.amount,
+    b: it.boosters, q: qty(it) > 1 ? qty(it) : '', c: it.condition, l: it.lang, e: it.seal, u: it.cardmarketUrl, x: it.cmQuery }));
+}
+async function shareOne(it, c) {
+  const url = shareUrl(it, c), msg = $('#shareMsg');
+  if (navigator.share) {
+    try { await navigator.share({ title: it.name, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); msg.textContent = 'Lien copié ✓ Colle-le à qui tu veux.'; }
+  catch (e) { msg.textContent = url; }
+}
 const myPhotos = (it) => (it.photos || []).slice(it.visualPhoto ? 1 : 0);
 function closeDetail() {
-  stopHolo();
+  Holo.stop();
   show($('#detail'), false);
   document.body.style.overflow = '';
   photoUrls.forEach(URL.revokeObjectURL); photoUrls = [];
@@ -611,6 +683,10 @@ async function saveEdit() {
   }
   btn.disabled = false;
 }
+async function storeToken() {
+  await saveKeys({ ...keys, tok: await Vault.wrap(new TextEncoder().encode(token), ownerPw) }, 'Range le jeton GitHub dans le coffre');
+  try { localStorage.removeItem('gh'); } catch (e) {}
+}
 async function saveToken() {
   const t = $('#tok').value.trim(), m = $('#tokMsg');
   if (!t) return;
@@ -619,7 +695,8 @@ async function saveToken() {
   try {
     const repo = await gh('');
     if (!repo.permissions?.push) throw new Error('pas de droit d’écriture');
-    localStorage.setItem('gh', JSON.stringify(await Vault.seal(keys, new TextEncoder().encode(t))));
+    m.textContent = 'Enregistrement dans le coffre…';
+    await storeToken();
     $('#tok').value = ''; m.textContent = '';
     renderGh();
   } catch (e) {
@@ -640,85 +717,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('#detail').classList.contains('hide')) closeDetail();
 });
-
-/* ---------- Visualiseur holo ---------- */
-// Cible (doigt ou gyroscope) et position actuelle, lissée à chaque image
-const H = { tx: 0, ty: 0, cx: 0, cy: 0, active: false, raf: 0, gyro: false, base: null, lastInput: 0 };
-function holoStyle(rarity) {
-  const r = rarity.toLowerCase();
-  if (/illustration|spéciale|ultra|secrète|secret|hyper|gold|double|méga|full|chromatique|brillant|galerie|vstar|vmax|gx/.test(r)) return 'full';
-  if (/commune|common|promo/.test(r)) return 'plain';
-  if (/holo/.test(r) || r === 'rare') return 'art';
-  return 'full';
-}
-const holoClass = (c, it) => {
-  const lid = String(c?.localId || it.localId || ''), off = c?.set?.cardCount?.official;
-  // Galeries (GG, TG…) et cartes secrètes (numéro au-delà du set) : illustration pleine carte
-  const fullArt = /^[A-Z]{2}\d/.test(lid) || (off && Number(lid) > off);
-  const st = fullArt ? 'full' : holoStyle(c?.rarity || it.rarity || '');
-  return 'hc' + (st === 'full' ? '' : ' ' + st);
-};
-function attachHolo() {
-  const hc = $('#hc');
-  hc.addEventListener('pointermove', pointerHolo);
-  hc.addEventListener('pointerdown', pointerHolo);
-  const needsAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-  const hasGyro = 'ondeviceorientation' in window && matchMedia('(pointer: coarse)').matches;
-  if (hasGyro && !needsAsk) startGyro();
-  show($('#hcGyro'), hasGyro && needsAsk && !H.gyro);
-  $('#hcGyro').addEventListener('click', askGyro);
-  $('#hcHint').textContent = H.gyro ? 'Incline ton téléphone pour faire briller la carte' : 'Glisse le doigt sur la carte pour la faire bouger';
-  H.base = null; H.tx = H.ty = H.cx = H.cy = 0;
-  cancelAnimationFrame(H.raf); H.raf = requestAnimationFrame(holoTick);
-}
-function stopHolo() { cancelAnimationFrame(H.raf); H.raf = 0; }
-function holoTick() {
-  // retour doux au centre quand on ne touche plus la carte
-  if (!H.gyro && Date.now() - H.lastInput > 1200) { H.tx *= 0.92; H.ty *= 0.92; }
-  H.cx += (H.tx - H.cx) * 0.12; H.cy += (H.ty - H.cy) * 0.12;
-  const x = H.cx, y = H.cy; // -1..1
-  const hc = $('#hc');
-  if (!hc) { H.raf = 0; return; }
-  const el = hc.style;
-  el.setProperty('--ry', (x * 18).toFixed(2) + 'deg');
-  el.setProperty('--rx', (-y * 18).toFixed(2) + 'deg');
-  el.setProperty('--mx', (50 + x * 50).toFixed(1) + '%');
-  el.setProperty('--my', (50 + y * 50).toFixed(1) + '%');
-  el.setProperty('--bgx', (50 + x * 40).toFixed(1) + '%');
-  el.setProperty('--bgy', (50 + y * 40).toFixed(1) + '%');
-  el.setProperty('--o', Math.min(1, 0.15 + Math.hypot(x, y)).toFixed(3));
-  H.raf = requestAnimationFrame(holoTick);
-}
-function pointerHolo(e) {
-  if (H.gyro) return;
-  const r = $('#hc').getBoundingClientRect();
-  H.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
-  H.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
-  H.lastInput = Date.now();
-}
-function onOrient(e) {
-  if (e.beta == null || !$('#hc') || $('#detail').classList.contains('hide')) return;
-  // la position de départ du téléphone sert de « carte à plat »
-  if (!H.base) H.base = { b: e.beta, g: e.gamma };
-  const portrait = !screen.orientation || screen.orientation.type.startsWith('portrait');
-  let dx = (e.gamma - H.base.g) / 25, dy = (e.beta - H.base.b) / 25;
-  if (!portrait) [dx, dy] = [dy, -dx];
-  H.tx = Math.max(-1, Math.min(1, dx));
-  H.ty = Math.max(-1, Math.min(1, dy));
-}
-function startGyro() {
-  if (H.gyro) return;
-  H.gyro = true; H.base = null;
-  window.addEventListener('deviceorientation', onOrient);
-  if ($('#hcGyro')) { show($('#hcGyro'), false); $('#hcHint').textContent = 'Incline ton téléphone pour faire briller la carte'; }
-}
-async function askGyro() {
-  try {
-    const r = await DeviceOrientationEvent.requestPermission();
-    if (r === 'granted') startGyro();
-    else $('#hcHint').textContent = 'Gyroscope refusé : tu peux toujours bouger la carte au doigt';
-  } catch (e) { $('#hcHint').textContent = 'Gyroscope indisponible : bouge la carte au doigt'; }
-}
 
 /* ---------- Export d'image (partage iOS ou téléchargement) ---------- */
 async function exportPng(canvas, name) {
@@ -744,7 +742,7 @@ function fitText(ctx, text, x, y, maxW, size, weight, family, color) {
 const cardPageUrl = (it) => {
   const pc = (it.images || []).find((u) => u.includes('pokecardex'));
   const m = pc && pc.match(/sets\/([^/]+)\/FR\/([^.?]+)/);
-  return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || '') + (m ? '/' + m[1] + '/' + m[2] : '');
+  return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || cards[it.id]?.id || '') + (m ? '/' + m[1] + '/' + m[2] : '');
 };
 async function makeLabel(it, c) {
   const btn = $('#mkLabel'); btn.disabled = true; btn.textContent = 'Création…';
@@ -817,44 +815,118 @@ function setView(v) {
 $('#vCol').addEventListener('click', () => setView('col'));
 $('#vDash').addEventListener('click', () => setView('dash'));
 function renderDash() {
-  const eur0 = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 1000 ? 0 : 2 });
+  const eur0 = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 });
+  const pct = (v, d = 1) => (v * 100).toLocaleString('fr-FR', { maximumFractionDigits: d }) + ' %';
   const C = items.filter((i) => i.kind === 'carte'), S = items.filter((i) => i.kind !== 'carte');
   const sum = (l, f) => l.reduce((s, i) => s + (f(i) || 0) * qty(i), 0);
-  const cardVal = sum(C, value), sealVal = sum(S, value), sealPaid = sum(S, (i) => Number(i.pricePaid)), cardPaid = sum(C, (i) => Number(i.pricePaid));
-  const vals = C.map(value).filter((v) => typeof v === 'number').sort((a, b) => a - b);
-  const med = vals.length ? vals[Math.floor(vals.length / 2)] : 0;
-  const tiles = (t) => '<div class="tiles">' + t.map(([v, l, cls]) => '<div><b class="' + (cls || '') + '">' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('') + '</div>';
-  const pm = (d, p) => (d >= 0 ? '+' : '') + eur0(d) + (p ? ' (' + (d >= 0 ? '+' : '') + Math.round((d / p) * 100) + ' %)' : '');
-  const group = (l, key, f) => { const m = {}; for (const i of l) { const k = key(i) || 'Autre'; m[k] = (m[k] || 0) + f(i); } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-  const bars = (g, fmt, limit = 8) => { const max = g[0]?.[1] || 1; return '<div class="bars">' + g.slice(0, limit).map(([k, v]) => '<div class="bar"><span>' + esc(k) + '</span><span>' + esc(fmt(v)) + '</span><i style="--w:' + Math.max(2, (v / max) * 100) + '%"></i></div>').join('') + '</div>'; };
-  const top = (l, n) => '<div class="top">' + [...l].filter((i) => value(i) != null).sort((a, b) => value(b) - value(a)).slice(0, n).map((i, k) => '<button data-open="' + esc(i.id) + '"><span class="mute">' + (k + 1) + '</span><span><b>' + esc(i.short || i.name) + '</b><br><span class="mute" style="font-size:13px">' + esc(setOf(i)) + '</span></span><em>' + eur0(value(i)) + '</em></button>').join('') + '</div>';
-  const n = (v) => v + '';
-  const tranche = (v) => v == null ? 'Sans cote' : v < 10 ? 'Moins de 10 €' : v < 50 ? '10 à 50 €' : v < 100 ? '50 à 100 €' : v < 300 ? '100 à 300 €' : '300 € et plus';
-  const order = ['300 € et plus', '100 à 300 €', '50 à 100 €', '10 à 50 €', 'Moins de 10 €', 'Sans cote'];
-  const tr = group(C, (i) => tranche(value(i)), qty).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  const cardVal = sum(C, value), sealVal = sum(S, value), total = cardVal + sealVal;
+  const sealPaid = sum(S, (i) => Number(i.pricePaid)), cardPaid = sum(C, (i) => Number(i.pricePaid)), paid = sealPaid + cardPaid;
+  const nC = sum(C, () => 1), nS = sum(S, () => 1);
   const pending = C.some((i) => !(i.id in cards));
+  const group = (l, key, f) => { const m = {}; for (const i of l) { const k = key(i) || 'Autre'; m[k] = (m[k] || 0) + f(i); } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const delta = (d, base) => '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ +' : '▼ −') + eur0(Math.abs(d)) + (base ? ' (' + (d >= 0 ? '+' : '−') + pct(Math.abs(d / base)) + ')' : '') + '</span>';
+  const dTile = (d, base, lab) => ['<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ +' : '▼ −') + eur0(Math.abs(d)) + '</span>', lab + (base ? ' (' + (d >= 0 ? '+' : '−') + pct(Math.abs(d / base)) + ')' : '')];
+  const tip = (t) => ' data-tip="' + esc(t) + '"';
+
+  // Historique de cote fourni par Cardmarket (via TCGdex) : moyenne 30 j, 7 j, 1 j puis tendance du jour
+  const key = (c, k) => { const p = cm(c); const h = p.trend == null && p['trend-holo'] != null ? '-holo' : ''; return p[k + h] ?? p['trend' + h] ?? p['avg' + h] ?? null; };
+  const hist = [['avg30', 'Moy. 30 j'], ['avg7', 'Moy. 7 j'], ['avg1', 'Moy. 1 j'], ['trend', 'Tendance']]
+    .map(([k, l]) => [l, C.reduce((s, i) => s + (key(cards[i.id], k) || 0) * qty(i), 0)]);
+  const h30 = hist[0][1], hNow = hist[3][1];
+
+  // Courbe simple (une série) : points + aire, info-bulle sur chaque point
+  const line = (pts) => {
+    const W = 340, H = 150, L = 8, R = 8, T = 26, B = 26;
+    const vs = pts.map((p) => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.25 || hi * 0.05 || 1;
+    const y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)));
+    const x = (n) => L + (W - L - R) * (n / (pts.length - 1));
+    const d = pts.map((p, n) => (n ? 'L' : 'M') + x(n).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(' ');
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Évolution de la cote des cartes">' +
+      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" class="axis"/>' +
+      '<path d="' + d + ' L' + x(pts.length - 1) + ' ' + (H - B) + ' L' + x(0) + ' ' + (H - B) + 'Z" class="area"/>' +
+      '<path d="' + d + '" class="ln"/>' +
+      pts.map((p, n) => '<g' + tip(p[0] + ' : ' + eur0(p[1])) + ' class="hit"><circle cx="' + x(n) + '" cy="' + y(p[1]) + '" r="16" fill="transparent"/><circle cx="' + x(n) + '" cy="' + y(p[1]) + '" r="4.5" class="dot"/>' +
+        '<text x="' + x(n) + '" y="' + (y(p[1]) - 11) + '" text-anchor="' + (n === 0 ? 'start' : n === pts.length - 1 ? 'end' : 'middle') + '" class="val">' + esc(eur0(p[1])) + '</text>' +
+        '<text x="' + x(n) + '" y="' + (H - 7) + '" text-anchor="' + (n === 0 ? 'start' : n === pts.length - 1 ? 'end' : 'middle') + '" class="lab">' + esc(p[0]) + '</text></g>').join('') + '</svg>';
+  };
+  // Barre de répartition empilée + légende chiffrée (couleurs dans l'ordre fixe de la palette)
+  const SER = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef'];
+  const split = (g, max = 6, fmt = eur0) => {
+    const tot = g.reduce((s, x) => s + x[1], 0) || 1;
+    const top = g.slice(0, max), rest = g.slice(max).reduce((s, x) => s + x[1], 0);
+    const parts = rest > 0 ? [...top, ['Autres', rest]] : top;
+    return '<div class="split" role="img" aria-label="Répartition">' + parts.map(([k, v], n) => '<i' + tip(k + ' : ' + fmt(v) + ' · ' + pct(v / tot)) + ' style="flex:' + Math.max(v, tot * 0.004) + ';background:' + (k === 'Autres' ? '#5b6170' : SER[n]) + '"></i>').join('') + '</div>' +
+      '<div class="legend">' + parts.map(([k, v], n) => '<div><i style="background:' + (k === 'Autres' ? '#5b6170' : SER[n]) + '"></i><span>' + esc(k) + '</span><b>' + esc(fmt(v)) + '</b><em>' + pct(v / tot, 0) + '</em></div>').join('') + '</div>';
+  };
+  // Barres horizontales (une série) : libellé, valeur exacte, part du total
+  const bars = (g, fmt, limit = 8, extra) => {
+    const max = g[0]?.[1] || 1, tot = g.reduce((s, x) => s + x[1], 0) || 1;
+    return '<div class="bars">' + g.slice(0, limit).map(([k, v]) => '<div class="bar"' + tip(k + ' : ' + fmt(v) + ' · ' + pct(v / tot) + (extra ? ' · ' + extra(k) : '')) + '><span>' + esc(k) + '</span><span><b>' + esc(fmt(v)) + '</b> · ' + pct(v / tot, 0) + '</span><i style="--w:' + Math.max(1.5, (v / max) * 100) + '%"></i></div>').join('') +
+      (g.length > limit ? '<p class="mute" style="margin:2px 0 0;font-size:13px">+ ' + (g.length - limit) + ' autres</p>' : '') + '</div>';
+  };
+  // Histogramme vertical (tranches de cote)
+  const cols = (g) => {
+    const max = Math.max(1, ...g.map((x) => x[1]));
+    return '<div class="cols">' + g.map(([k, v]) => '<div' + tip(k + ' : ' + v + ' carte' + (v > 1 ? 's' : '')) + '><b>' + v + '</b><i style="--h:' + (v ? Math.max(4, (v / max) * 100) : 0) + '%"></i><span>' + esc(k) + '</span></div>').join('') + '</div>';
+  };
+  const thumb = (i) => { const l = imgList(i, 'low'); return '<span class="tt' + (i.kind === 'carte' ? '' : ' sq') + '">' + (l.length ? imgTag(l, '', true) : '') + '</span>'; };
+  const move = (i) => { const c = cards[i.id], a = key(c, 'avg30'), t = value(i); return a && t != null ? (t - a) / a : null; };
+  const row = (i, k, right) => '<button data-open="' + esc(i.id) + '"><span class="mute">' + k + '</span>' + thumb(i) + '<span><b>' + esc(i.short || i.name) + (qty(i) > 1 ? ' ×' + qty(i) : '') + '</b><br><span class="mute" style="font-size:13px">' + esc(setOf(i)) + '</span></span>' + right + '</button>';
+  const top = (l, n) => '<div class="top">' + [...l].filter((i) => value(i) != null).sort((a, b) => value(b) - value(a)).slice(0, n).map((i, k) => {
+    const m = i.kind === 'carte' ? move(i) : null;
+    return row(i, k + 1, '<span class="rt"><em>' + eur0(value(i)) + '</em>' + (m != null && Math.abs(m) >= 0.005 ? '<small class="' + (m > 0 ? 'up' : 'down') + '">' + (m > 0 ? '▲ +' : '▼ ') + pct(m, 0) + '</small>' : '') + '</span>');
+  }).join('') + '</div>';
+  const movers = (() => {
+    const l = C.map((i) => [i, move(i)]).filter(([i, m]) => m != null && value(i) >= 1 && Math.abs(m) >= 0.01);
+    const up = [...l].sort((a, b) => b[1] - a[1]).filter((x) => x[1] > 0).slice(0, 3), dn = [...l].sort((a, b) => a[1] - b[1]).filter((x) => x[1] < 0).slice(0, 3);
+    const r = (list) => list.map(([i, m]) => row(i, m > 0 ? '▲' : '▼', '<span class="rt"><em class="' + (m > 0 ? 'up' : 'down') + '">' + (m > 0 ? '+' : '') + pct(m, 0) + '</em><small class="mute">' + eur0(value(i)) + '</small></span>')).join('');
+    return up.length || dn.length ? '<h3>PLUS GROSSES VARIATIONS SUR 30 JOURS</h3><div class="top">' + r(up) + r(dn) + '</div><p class="mute" style="margin:0;font-size:13px">Tendance du jour comparée à la moyenne des 30 derniers jours, cartes cotées 1 € ou plus.</p>' : '';
+  })();
+  const tranche = (v) => v == null ? 'Sans cote' : v < 1 ? '< 1 €' : v < 5 ? '1–5 €' : v < 20 ? '5–20 €' : v < 50 ? '20–50 €' : v < 100 ? '50–100 €' : '100 € +';
+  const order = ['Sans cote', '< 1 €', '1–5 €', '5–20 €', '20–50 €', '50–100 €', '100 € +'];
+  const tr = order.map((o) => [o, C.filter((i) => tranche(value(i)) === o).reduce((s, i) => s + qty(i), 0)]).filter((x, n) => n > 0 || x[1] > 0);
+  const vals = C.map(value).filter((v) => typeof v === 'number').sort((a, b) => a - b);
+  const med = vals.length ? (vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : 0;
+  const tiles = (t) => '<div class="tiles">' + t.map(([v, l]) => '<div><b>' + v + '</b><span>' + esc(l) + '</span></div>').join('') + '</div>';
+  const nb = (v, w) => v + ' ' + w + (v > 1 ? 's' : '');
+  const perSet = Object.fromEntries(group(C, setOf, qty));
+
   $('#dash').innerHTML =
-    '<section class="stack"><h2>Vue d’ensemble</h2>' + tiles([
-      [eur0(cardVal + sealVal), 'Valeur totale'], [eur0(cardVal), 'Cartes'], [eur0(sealVal), 'Scellé'],
-      ...(guest ? [] : [[eur0(sealPaid + cardPaid), 'Total payé'], [pm(cardVal + sealVal - sealPaid - cardPaid), 'Écart valeur / payé', cardVal + sealVal - sealPaid - cardPaid >= 0 ? 'up' : 'down']])]) +
-    (pending ? '<p class="mute" style="margin:0">Cotes des cartes en cours de chargement…</p>' : '') +
-    (guest ? '' : '<p class="mute" style="margin:0">Le total payé ne compte que les objets dont le prix d’achat est saisi.</p>') + '</section>' +
-    '<section class="stack"><h2>Cartes</h2>' + tiles([[n(sum(C, () => 1)), 'Cartes'], [eur0(vals.length ? cardVal / vals.length : 0), 'Cote moyenne'], [eur0(med), 'Cote médiane'], [n(new Set(C.map(setOf)).size), 'Extensions']]) +
-      '<h3>LES PLUS CHÈRES</h3>' + top(C, 10) +
-      '<h3>PAR TRANCHE DE COTE</h3>' + bars(tr, (v) => v + ' carte' + (v > 1 ? 's' : ''), 6) +
-      '<h3>VALEUR PAR EXTENSION</h3>' + bars(group(C, setOf, (i) => (value(i) || 0) * qty(i)), eur0) +
-      '<h3>PAR RARETÉ</h3>' + bars(group(C, rarOf, qty), (v) => v + ' carte' + (v > 1 ? 's' : '')) +
-      '<h3>ILLUSTRATEURS LES PLUS PRÉSENTS</h3>' + bars(group(C, (i) => cards[i.id]?.illustrator, qty), (v) => v + ' carte' + (v > 1 ? 's' : ''), 6) +
-    '</section>' +
-    '<section class="stack"><h2>Scellé</h2>' + tiles([[n(sum(S, () => 1)), 'Produits'], [n(sum(S, (i) => Number(i.boosters))), 'Boosters'], [eur0(sealVal), 'Valeur'],
-      ...(guest ? [] : [[eur0(sealPaid), 'Payé'], [pm(sealVal - sealPaid, sealPaid), 'Plus-value', sealVal - sealPaid >= 0 ? 'up' : 'down']])]) +
-      '<h3>VALEUR PAR TYPE DE PRODUIT</h3>' + bars(group(S, (i) => i.type, (i) => (value(i) || 0) * qty(i)), eur0) +
-      '<h3>VALEUR PAR EXTENSION</h3>' + bars(group(S, setOf, (i) => (value(i) || 0) * qty(i)), eur0) +
-      '<h3>LES PLUS CHERS</h3>' + top(S, 5) +
-      (guest ? '' : '<button class="pri" id="mkReceipt">Ticket de caisse du scellé (imprimante)</button><p class="mute" style="margin:0">Image de 384 px de large, au format des imprimantes thermiques 58 mm.</p>') +
-    '</section>';
-  if (!guest) $('#mkReceipt').addEventListener('click', makeReceipt);
+    '<section class="hero-d"><span class="mute">Valeur totale de la collection</span><b>' + eur0(total) + '</b>' +
+      (h30 && C.length ? '<span>' + delta(hNow - h30, h30) + ' <span class="mute">sur les cartes, par rapport à leur moyenne 30 j</span></span>' : '') +
+      (pending ? '<span class="mute">Cotes des cartes en cours de chargement…</span>' : '') + '</section>' +
+    tiles([[eur0(cardVal), nb(nC, 'carte')], [eur0(sealVal), nb(nS, 'produit') + ' scellé' + (nS > 1 ? 's' : '')],
+      ...(guest ? [] : [[eur0(paid), 'Total payé*'], dTile(total - paid, paid, 'Écart / payé*')])]) +
+    (guest ? '' : '<p class="mute" style="margin:-12px 0 0;font-size:13px">* Seulement les objets dont le prix d’achat est saisi.</p>') +
+    (C.length ? '<section class="panel"><h3>ÉVOLUTION DE LA COTE DES CARTES</h3>' + line(hist) + '<p class="mute" style="margin:0;font-size:13px">Moyennes de vente Cardmarket de toute ta collection de cartes. Touche un point pour le détail.</p></section>' : '') +
+    (total ? '<section class="panel"><h3>RÉPARTITION DE LA VALEUR PAR EXTENSION</h3>' + split(group(items, setOf, (i) => (value(i) || 0) * qty(i))) + '</section>' : '') +
+    '<h2>Cartes</h2>' +
+    tiles([[eur0(vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0), 'Cote moyenne'], [eur0(med), 'Cote médiane'], [new Set(C.map(setOf)).size + '', 'Extensions'], [vals.length + ' / ' + C.length, 'Cartes cotées']]) +
+    '<section class="panel"><h3>LES PLUS CHÈRES</h3>' + top(C, 10) + '</section>' +
+    (movers ? '<section class="panel">' + movers + '</section>' : '') +
+    '<section class="panel"><h3>NOMBRE DE CARTES PAR TRANCHE DE COTE</h3>' + cols(tr) + '</section>' +
+    '<section class="panel"><h3>VALEUR DES CARTES PAR EXTENSION</h3>' + bars(group(C, setOf, (i) => (value(i) || 0) * qty(i)), eur0, 8, (k) => nb(perSet[k] || 0, 'carte')) + '</section>' +
+    '<section class="panel"><h3>CARTES PAR RARETÉ</h3>' + bars(group(C, rarOf, qty), (v) => nb(v, 'carte')) + '</section>' +
+    '<section class="panel"><h3>ILLUSTRATEURS LES PLUS PRÉSENTS</h3>' + bars(group(C, (i) => cards[i.id]?.illustrator, qty), (v) => nb(v, 'carte'), 6) + '</section>' +
+    (S.length ? '<h2>Scellé</h2>' + tiles([[nS + '', 'Produits'], [sum(S, (i) => Number(i.boosters)) + '', 'Boosters'],
+      ...(guest ? [] : [[eur0(sealPaid), 'Payé'], dTile(sealVal - sealPaid, sealPaid, 'Plus-value')])]) +
+      '<section class="panel"><h3>VALEUR PAR TYPE DE PRODUIT</h3>' + split(group(S, (i) => i.type, (i) => (value(i) || 0) * qty(i))) + '</section>' +
+      '<section class="panel"><h3>LES PLUS CHERS</h3>' + top(S, 5) + '</section>' +
+      (guest ? '' : '<button class="pri" id="mkReceipt">Ticket de caisse du scellé (imprimante)</button><p class="mute" style="margin:-12px 0 0;font-size:13px">Image de 384 px de large, au format des imprimantes thermiques 58 mm.</p>') : '');
+  if (!guest && S.length) $('#mkReceipt').addEventListener('click', makeReceipt);
 }
+// Info-bulle commune des graphiques (survol à la souris, appui au doigt)
+const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.className = 'hide'; document.body.appendChild(tipEl);
+function showTip(e) {
+  const t = e.target.closest?.('[data-tip]');
+  if (!t || !$('#dash').contains(t)) { tipEl.classList.add('hide'); return; }
+  tipEl.textContent = t.dataset.tip; tipEl.classList.remove('hide');
+  const r = tipEl.getBoundingClientRect(), x = Math.min(innerWidth - r.width - 8, Math.max(8, e.clientX - r.width / 2));
+  tipEl.style.left = x + 'px'; tipEl.style.top = Math.max(8, e.clientY - r.height - 14) + 'px';
+}
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') showTip(e); });
+document.addEventListener('pointerdown', showTip);
+document.addEventListener('scroll', () => tipEl.classList.add('hide'), true);
 $('#dash').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open); });
 
 /* ---------- Partage et réglages ---------- */
@@ -872,9 +944,11 @@ function renderGh() {
   $('#setNoTok').textContent = token ? '' : 'Connecte GitHub ci-dessous : le partage et le mot de passe s’enregistrent dans ton repo.';
 }
 $('#saveTok').addEventListener('click', saveToken);
-$('#logout').addEventListener('click', () => {
+$('#logout').addEventListener('click', async () => {
   if (!confirmLogout()) return;
   try { localStorage.removeItem('gh'); } catch (e) {}
+  // retire aussi le jeton du coffre : déconnexion sur tous les appareils
+  if (keys.tok) { try { const k = { ...keys }; delete k.tok; await saveKeys(k, 'Retire le jeton GitHub du coffre'); } catch (e) {} }
   token = null; renderGh();
 });
 // pas de confirm() natif (bloqué dans certains contextes) : double appui
@@ -921,7 +995,10 @@ $('#npSave').addEventListener('click', async () => {
   if (a !== $('#np2').value) { m.textContent = 'Les deux mots de passe ne correspondent pas.'; return; }
   m.textContent = 'Enregistrement…';
   try {
-    await saveKeys({ ...keys, priv: await Vault.wrap(pk8, a) }, 'Change le mot de passe');
+    const next = { ...keys, priv: await Vault.wrap(pk8, a) };
+    if (token) next.tok = await Vault.wrap(new TextEncoder().encode(token), a);
+    await saveKeys(next, 'Change le mot de passe');
+    ownerPw = a;
     $('#np1').value = $('#np2').value = '';
     m.textContent = 'Mot de passe changé. Pendant quelques minutes, le temps que GitHub publie, l’ancien peut encore être demandé.';
   } catch (e) { m.textContent = 'Échec (' + e.message + ').'; }
