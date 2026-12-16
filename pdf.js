@@ -66,5 +66,6 @@ const Pdf = (() => {
     const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
     return new Blob([bytes], { type: 'application/pdf' });
   }
-  return { page, make, wrap, MM };
+  const textWidth = (t, size, bold) => width(t, size, bold);   // en points
+  return { page, make, wrap, MM, textWidth };
 })();
