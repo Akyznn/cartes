@@ -121,6 +121,12 @@ a{color:var(--acc)}
 .hprice b{font-family:'Space Grotesk',sans-serif;font-size:26px;line-height:1.1;color:var(--acc)}
 .hprice span{font-size:12px}
 .up{color:#7ee0a1}.down{color:#ff9b8a}
+.upl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.upl .upb:last-child:nth-child(odd){grid-column:1/-1}
+.upb{position:relative;cursor:pointer}.upb.busy{opacity:.5;pointer-events:none}
+.vh{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px}.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.photos img{cursor:zoom-in}
 </style>
 <style>
 body.guest .owner{display:none!important}
@@ -218,6 +224,7 @@ body:not(.guest) .guestonly{display:none!important}
 <script src="qr.js"></script>
 <script src="crypto.js"></script>
 <script src="holo.js"></script>
+<script src="scan.js"></script>
 <script>
 {
 const $ = (s) => document.querySelector(s);
@@ -227,7 +234,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161057'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161102'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -525,6 +532,7 @@ async function openDetail(id) {
   const imgs = imgList(it, 'high');
   const total = c?.set?.cardCount?.official;
   const num = (c?.localId || it.localId || '') + (total ? '/' + total : (it.setTotal ? '/' + it.setTotal : ''));
+  const sides = ['recto', 'verso'].filter((k) => it.scans?.[k]);
   const chips = isCard ? [c?.rarity || it.rarity, (c?.types || []).join(', '), c?.hp ? 'PV ' + c.hp : '', it.lang] : ['Scellé', it.type, it.lang];
 
   let price = '';
@@ -557,9 +565,10 @@ async function openDetail(id) {
 
   $('#detailBody').innerHTML =
     '<button class="back" id="back">‹ Collection</button>' +
-    (isCard && imgs.length
+    '<div id="vOff" class="stack' + (!imgs.length && sides.length ? ' hide' : '') + '">' + (isCard && imgs.length
       ? Holo.markup(imgTag(imgs, it.name), Holo.cls(c?.rarity || it.rarity, c?.localId || it.localId, c?.set?.cardCount?.official))
-      : '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>') +
+      : '<div class="hero" style="aspect-ratio:' + (isCard ? '63/88' : '1') + '">' + (imgs.length ? imgTag(imgs, it.name) : '<span class="mute">Pas d’image</span>') + '</div>') + '</div>' +
+    '<div id="vScan" class="stack hide"></div><div id="scanSeg"></div>' +
     '<div class="dhead"><div><h2 style="font-size:30px">' + esc(it.name) + '</h2><p class="mute" style="margin:6px 0 0;font-size:15px">' + esc(isCard ? (c?.set?.name || it.setName) + ' · ' + num : it.setName) + '</p></div>' + headPrice(it, c) + '</div>' +
     '<div class="chips">' + chips.filter(Boolean).map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
     (isCard && !c ? '<p class="err">Carte introuvable sur TCGdex pour l’instant : vérifie le nom et le numéro avec Claude.</p>' : '') +
@@ -578,8 +587,14 @@ async function openDetail(id) {
         : '<button class="pri" id="copyEdit">Copier les modifs pour Claude</button><span class="mute" id="copyMsg">Pour enregistrer directement depuis l’app, connecte GitHub dans « Partage et réglages ».</span>') +
       '</div>' +
     '</div></section>' +
+    '<section class="owner"><h3>' + (isCard ? 'SCANS ET PHOTOS' : 'PHOTOS') + '</h3><div class="stack">' + (token
+      ? '<div class="upl">' + (isCard ? upBtn('recto', it.scans?.recto ? 'Remplacer le recto' : 'Scan recto') + upBtn('verso', it.scans?.verso ? 'Remplacer le verso' : 'Scan verso') : '') + upBtn('photo', 'Ajouter une photo') + '</div>' +
+        (sides.length ? '<div class="upl">' + sides.map((k) => '<button type="button" data-rm="' + k + '">Retirer le scan ' + k + '</button>').join('') + '</div>' : '') +
+        '<span class="mute" id="upMsg" style="font-size:13px">' + (isCard ? 'Le scan sert à montrer l’état réel de ta carte. ' : '') + 'Prends la photo ou choisis-la dans ta photothèque : elle est chiffrée sur ton téléphone avant l’envoi.</span>'
+      : '<p class="mute" style="margin:0">Connecte GitHub dans « Partage et réglages » pour ajouter des scans et des photos depuis l’app.</p>') + '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
-    '<div class="stack"><button class="pri" id="shareOne" type="button">Partager ' + (isCard ? 'cette carte' : 'ce produit') + '</button><span class="mute" id="shareMsg" style="font-size:13px">Lien en lecture seule : la fiche, son état et sa cote, sans ton prix payé, tes notes ni le reste de ta collection.</span></div>' +
+    '<div class="stack"><button class="pri" id="shareOne" type="button">Partager ' + (isCard ? 'cette carte' : 'ce produit') + '</button><span class="mute" id="shareMsg" style="font-size:13px">Lien en lecture seule : la fiche, son état et sa cote, sans ton prix payé, tes notes ni le reste de ta collection.</span>' +
+      (sides.length && token ? '<label class="chk owner"><input type="checkbox" id="shareScan"' + '' + '> Joindre mon scan au lien</label>' : '') + '</div>' +
     (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
       '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a></div>' +
       '<p class="mute" style="margin:0;font-size:13px">Le tag NFC ouvre la même fiche publique que le QR code de l’étiquette. Il faut l’app gratuite <a href="https://apps.apple.com/app/nfc-helper/id6472720100" target="_blank" rel="noopener">NFC Helper</a>.</p></div>' : '') +
@@ -600,17 +615,86 @@ async function openDetail(id) {
   }
   if (token) $('#save').addEventListener('click', saveEdit);
   else $('#copyEdit').addEventListener('click', copyEdit);
+  Scan.mount(sides, (k) => photoUrl(it.scans[k]), imgs.length > 0);
+  $('#detailBody').querySelectorAll('[data-up]').forEach((inp) => inp.addEventListener('change', () => { if (inp.files[0]) uploadPhoto(inp.dataset.up, inp.files[0]); }));
+  $('#detailBody').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => removeScan(b, b.dataset.rm)));
   if (myPhotos(it).length) {
     const slots = [...$('#photos').children];
     myPhotos(it).forEach(async (pid, n) => {
       try {
-        const bytes = await Vault.open(priv, await get('data/photos/' + pid + '.json'));
-        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
-        photoUrls.push(url);
-        slots[n].outerHTML = '<img src="' + url + '" alt="Ma photo ' + (n + 1) + '">';
+        const url = await photoUrl(pid);
+        slots[n].outerHTML = '<img src="' + url + '" alt="Ma photo ' + (n + 1) + '" data-zoom="' + n + '">';
       } catch (e) { slots[n].innerHTML = '<span class="err">Photo illisible</span>'; }
     });
+    $('#photos').addEventListener('click', (e) => { const im = e.target.closest('img'); if (im) Scan.zoom(im.src, im.alt); });
   }
+}
+/* ---------- Scans et photos ---------- */
+const upBtn = (kind, label) => '<label class="btnlink upb">' + esc(label) + '<input type="file" accept="image/*" data-up="' + kind + '" class="vh"></label>';
+const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Photos déchiffrées gardées pendant la session (une photo tout juste envoyée n'est pas encore publiée sur le site)
+const photoBytes = {}, photoUrls2 = {};
+async function getData(path) {
+  try { return await get(path); }
+  catch (e) { return get('https://raw.githubusercontent.com/' + REPO + '/main/' + path + '?' + Date.now()); }
+}
+async function photoData(pid) {
+  if (!photoBytes[pid]) photoBytes[pid] = await Vault.open(priv, await getData('data/photos/' + pid + '.json'));
+  return photoBytes[pid];
+}
+async function photoUrl(pid) {
+  if (!photoUrls2[pid]) photoUrls2[pid] = Scan.url(await photoData(pid));
+  return photoUrls2[pid];
+}
+const baseItem = () => { const u = { ...current }; delete u._pos; return u; };
+async function putFile(path, obj, message) {
+  let sha; try { sha = (await gh('/contents/' + path + '?ref=main')).sha; } catch (e) {}
+  return gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message, content: btoa(JSON.stringify(obj)), branch: 'main', ...(sha ? { sha } : {}) }) });
+}
+async function delFile(path, message) {
+  const cur = await gh('/contents/' + path + '?ref=main');
+  await gh('/contents/' + path, { method: 'DELETE', body: JSON.stringify({ message, sha: cur.sha, branch: 'main' }) });
+}
+async function putItem(upd, message) {
+  upd.updatedAt = Date.now();
+  const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd)));
+  await putFile('data/items/' + upd.id + '.json', box, message);
+  try { localStorage.setItem('pend:' + upd.id, JSON.stringify(box)); } catch (e) {}
+  items[items.findIndex((i) => i.id === upd.id)] = upd; current = upd;
+  render();
+}
+async function uploadPhoto(kind, file) {
+  const msg = $('#upMsg'), btns = $('#detailBody').querySelectorAll('.upb');
+  btns.forEach((b) => b.classList.add('busy'));
+  try {
+    msg.textContent = 'Préparation de l’image…';
+    const bytes = await Scan.prepare(file), pid = hex16();
+    msg.textContent = 'Chiffrement et envoi (' + Math.round(bytes.length / 1024) + ' Ko)…';
+    await putFile('data/photos/' + pid + '.json', await Vault.seal(keys, bytes), kind === 'photo' ? 'Ajoute une photo' : 'Ajoute un scan');
+    photoBytes[pid] = bytes;
+    const upd = baseItem(), old = kind === 'photo' ? null : upd.scans?.[kind];
+    if (kind === 'photo') upd.photos = [...(upd.photos || []), pid];
+    else upd.scans = { ...(upd.scans || {}), [kind]: pid };
+    await putItem(upd, kind === 'photo' ? 'Ajoute une photo' : 'Ajoute un scan ' + kind);
+    if (old) delFile('data/photos/' + old + '.json', 'Remplace un scan').catch(() => {});
+    await openDetail(upd.id);
+    if (kind !== 'photo') $('#scanSeg [data-v="' + kind + '"]')?.click();
+    $('#upMsg').textContent = kind === 'photo' ? 'Photo ajoutée ✓' : 'Scan ' + kind + ' ajouté ✓';
+  } catch (e) {
+    msg.textContent = 'Échec (' + e.message + '). Réessaie ; si ton jeton a expiré, remplace-le dans « Partage et réglages ».';
+    btns.forEach((b) => b.classList.remove('busy'));
+  }
+}
+async function removeScan(btn, kind) {
+  if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Appuie encore pour retirer'; setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Retirer le scan ' + kind; }, 4000); return; }
+  btn.disabled = true; btn.textContent = 'Suppression…';
+  try {
+    const upd = baseItem(), old = upd.scans[kind];
+    upd.scans = { ...upd.scans }; delete upd.scans[kind];
+    await putItem(upd, 'Retire un scan ' + kind);
+    delFile('data/photos/' + old + '.json', 'Supprime un scan').catch(() => {});
+    await openDetail(upd.id);
+  } catch (e) { btn.disabled = false; btn.textContent = 'Échec, réessayer'; }
 }
 // Cote la plus parlante pour l'en-tête : tendance Cardmarket (et son écart avec la moyenne 30 j)
 function headPrice(it, c) {
@@ -628,17 +712,34 @@ function headPrice(it, c) {
 // Lien de partage d'une seule fiche : la page publique carte.html + un instantané de l'exemplaire dans le # (jamais envoyé au serveur)
 const b64u = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-function shareUrl(it, c) {
+function shareUrl(it, c, more = {}) {
   const base = new URL('carte.html', location.href).href.split('#')[0];
   if (it.kind === 'carte') {
-    return cardPageUrl(it, { c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '' });
+    return cardPageUrl(it, { c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '', ...more });
   }
   const img = it.image || '';
   return base + '#p|' + b64u(clean({ n: it.name, s: it.setName, t: it.type, k: it.contents, r: it.release, i: /^https:/.test(img) ? img : '', v: it.cardmarket?.price, d: it.cardmarket?.date, m: it.msrp?.amount,
     b: it.boosters, q: qty(it) > 1 ? qty(it) : '', c: it.condition, l: it.lang, e: it.seal, u: it.cardmarketUrl, i: it.cardmarketId, x: it.cmQuery }));
 }
+let readyShare = null;
 async function shareOne(it, c) {
-  const url = shareUrl(it, c), msg = $('#shareMsg');
+  const msg = $('#shareMsg'), btn = $('#shareOne'), withScan = $('#shareScan')?.checked;
+  let url;
+  if (!withScan) url = shareUrl(it, c);
+  else if (readyShare?.id === it.id && readyShare.scans === JSON.stringify(it.scans)) url = readyShare.url;
+  else {
+    // Copie du scan chiffrée avec une clé aléatoire qui ne voyage que dans le lien
+    btn.disabled = true; btn.textContent = 'Préparation du lien…';
+    try {
+      const key = Vault.newKey(), sid = hex16(), out = {};
+      for (const k of ['recto', 'verso']) if (it.scans?.[k]) out[k] = await Vault.symEnc(key, await photoData(it.scans[k]));
+      await putFile('data/shares/' + sid + '.json', out, 'Ajoute un scan partagé');
+      readyShare = { id: it.id, scans: JSON.stringify(it.scans), url: shareUrl(it, c, { s: sid + '.' + key }) };
+      btn.disabled = false; btn.textContent = 'Lien prêt : appuie pour l’envoyer';
+      msg.textContent = 'Le scan joint est chiffré : seuls ceux qui ont le lien peuvent le voir.';
+    } catch (e) { btn.disabled = false; btn.textContent = 'Partager cette carte'; msg.textContent = 'Échec de l’envoi du scan (' + e.message + ').'; }
+    return; // iOS demande un nouvel appui pour ouvrir le partage
+  }
   if (navigator.share) {
     try { await navigator.share({ title: it.name, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -675,14 +776,7 @@ async function saveEdit() {
   const upd = edited();
   btn.disabled = true; btn.textContent = 'Enregistrement…'; msg.textContent = '';
   try {
-    const path = '/contents/data/items/' + upd.id + '.json';
-    const cur = await gh(path + '?ref=main');
-    upd.updatedAt = Date.now();
-    const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd)));
-    await gh(path, { method: 'PUT', body: JSON.stringify({ message: 'Mise à jour d’une fiche', content: btoa(JSON.stringify(box)), sha: cur.sha, branch: 'main' }) });
-    try { localStorage.setItem('pend:' + upd.id, JSON.stringify(box)); } catch (e) {}
-    items[items.findIndex((i) => i.id === upd.id)] = upd; current = upd;
-    render();
+    await putItem(upd, 'Mise à jour d’une fiche');
     btn.textContent = 'Enregistré ✓';
     msg.textContent = 'Sauvegardé sur GitHub. Le site public se met à jour en une minute environ.';
   } catch (e) {

@@ -73,6 +73,19 @@ const Vault = (() => {
     return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await boxKey(priv, epk), unb64(box.ct)));
   }
 
-  return { create, unlock, seal, open, wrap, unwrap, importPriv, randomSecret, b64, unb64 };
+  // Chiffrement symétrique pour un lien de partage : clé aléatoire placée dans le # du lien, jamais envoyée au serveur
+  const b64u = (buf) => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (s) => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const newKey = () => b64u(rand(32));
+  async function symEnc(key, bytes) {
+    const k = await C.importKey('raw', unb64u(key), 'AES-GCM', false, ['encrypt']), iv = rand(12);
+    return { iv: b64(iv), ct: b64(await C.encrypt({ name: 'AES-GCM', iv }, k, bytes)) };
+  }
+  async function symDec(key, box) {
+    const k = await C.importKey('raw', unb64u(key), 'AES-GCM', false, ['decrypt']);
+    return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, k, unb64(box.ct)));
+  }
+
+  return { create, unlock, seal, open, wrap, unwrap, importPriv, randomSecret, b64, unb64, newKey, symEnc, symDec };
 })();
 if (typeof module !== 'undefined') module.exports = Vault;

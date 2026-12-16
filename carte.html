@@ -31,6 +31,8 @@ a.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button{font:inherit;font-size:16px;height:46px;border-radius:12px;padding:0 16px;cursor:pointer}
 button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 .hide{display:none!important}
+.stack{display:flex;flex-direction:column;gap:10px}
+.err{color:#ff9b8a;font-size:14px}
 .dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
 .hprice{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1px;padding-top:4px}
 .hprice b{font-family:'Space Grotesk',sans-serif;font-size:26px;line-height:1.1;color:var(--acc)}
@@ -40,7 +42,9 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 </head>
 <body>
 <main id="m"><p class="mute">Chargement de la carte…</p></main>
+<script src="crypto.js"></script>
 <script src="holo.js"></script>
+<script src="scan.js"></script>
 <script>
 {
 // Page publique d'une carte (QR code, tag NFC, lien de partage) : données publiques TCGdex
@@ -101,7 +105,8 @@ async function card() {
   const cm = cmLink(ex, 'language=2&minCondition=2') || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(enName || c.name) + '&language=2&minCondition=2';
   document.title = c.name + ' · ' + (c.set?.name || '');
   m.innerHTML =
-    (imgs.length ? Holo.markup('<img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '">', Holo.cls(c.rarity, c.localId, total)) : '') +
+    '<div id="vOff" class="stack">' + (imgs.length ? Holo.markup('<img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '">', Holo.cls(c.rarity, c.localId, total)) : '') + '</div>' +
+    '<div id="vScan" class="stack hide"></div><div id="scanSeg"></div>' +
     head(c.name, (c.set?.name || '') + ' · ' + num, hv, p['trend' + h] != null ? 'Tendance' : 'Prix moyen', hd) +
     exemplaire([['État', ex.c], ['Langue', ex.l], ['Gradée', ex.g], ['Quantité', ex.q ? '×' + ex.q : '']]) +
     '<section><h2>INFOS DE LA CARTE</h2>' + box(rows) + '</section>' +
@@ -111,6 +116,18 @@ async function card() {
   const img = document.getElementById('img');
   if (img) { let n = 0; img.addEventListener('error', () => { n++; if (imgs[n]) img.src = imgs[n]; }); }
   if (imgs.length) Holo.attach();
+  // Scan réel joint par le propriétaire : fichier chiffré, la clé n'est que dans le lien
+  if (ex.s) {
+    const [sid, key] = String(ex.s).split('.');
+    if (/^[0-9a-f]{16}$/.test(sid) && key) {
+      const path = 'data/shares/' + sid + '.json';
+      let data = null;
+      try { data = await get(path); } catch (e) { try { data = await get('https://raw.githubusercontent.com/Akyznn/cartes/main/' + path + '?' + Date.now()); } catch (x) {} }
+      const sides = data ? ['recto', 'verso'].filter((k) => data[k]) : [];
+      const urls = {};
+      Scan.mount(sides, async (k) => urls[k] || (urls[k] = Scan.url(await Vault.symDec(key, data[k]))), imgs.length > 0, 'Scan réel');
+    }
+  }
 }
 (ref === 'p' ? product : card)();
 }
