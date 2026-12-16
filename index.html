@@ -234,7 +234,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161102'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161105'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -538,7 +538,7 @@ async function openDetail(id) {
   let price = '';
   if (isCard) {
     const p = cm(c);
-    const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && !['updated', 'unit', 'idProduct'].includes(k));
+    const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && p[k] > 0 && !['updated', 'unit', 'idProduct'].includes(k));
     ks.sort((a, b) => (a.startsWith('trend') ? -1 : 0) - (b.startsWith('trend') ? -1 : 0));
     const lab = (k) => (LABELS[k.replace('-holo', '')] || k) + (k.endsWith('-holo') ? ' (holo)' : '');
     const upd = p.updated ? new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
@@ -589,7 +589,7 @@ async function openDetail(id) {
     '</div></section>' +
     '<section class="owner"><h3>' + (isCard ? 'SCANS ET PHOTOS' : 'PHOTOS') + '</h3><div class="stack">' + (token
       ? '<div class="upl">' + (isCard ? upBtn('recto', it.scans?.recto ? 'Remplacer le recto' : 'Scan recto') + upBtn('verso', it.scans?.verso ? 'Remplacer le verso' : 'Scan verso') : '') + upBtn('photo', 'Ajouter une photo') + '</div>' +
-        (sides.length ? '<div class="upl">' + sides.map((k) => '<button type="button" data-rm="' + k + '">Retirer le scan ' + k + '</button>').join('') + '</div>' : '') +
+        (sides.length ? '<div class="upl">' + sides.map((k) => '<button type="button" data-rm="' + k + '">Retirer le ' + k + '</button>').join('') + '</div>' : '') +
         '<span class="mute" id="upMsg" style="font-size:13px">' + (isCard ? 'Le scan sert à montrer l’état réel de ta carte. ' : '') + 'Prends la photo ou choisis-la dans ta photothèque : elle est chiffrée sur ton téléphone avant l’envoi.</span>'
       : '<p class="mute" style="margin:0">Connecte GitHub dans « Partage et réglages » pour ajouter des scans et des photos depuis l’app.</p>') + '</div></section>' +
     (myPhotos(it).length ? '<section><h3>MES PHOTOS</h3><div class="photos" id="photos">' + myPhotos(it).map(() => '<div class="thumb sq"><span class="mute" style="font-size:13px">Déchiffrement…</span></div>').join('') + '</div></section>' : '') +
@@ -647,13 +647,30 @@ async function photoUrl(pid) {
   return photoUrls2[pid];
 }
 const baseItem = () => { const u = { ...current }; delete u._pos; return u; };
-async function putFile(path, obj, message) {
-  let sha; try { sha = (await gh('/contents/' + path + '?ref=main')).sha; } catch (e) {}
-  return gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message, content: btoa(JSON.stringify(obj)), branch: 'main', ...(sha ? { sha } : {}) }) });
+// Version (sha) de chaque fichier connue après nos propres écritures : GitHub met quelques secondes
+// à refléter une écriture dans ses lectures, relire tout de suite donnait une version périmée (erreur 409)
+const shas = {};
+async function currentSha(path) {
+  try { return (await gh('/contents/' + path + '?ref=main&t=' + Date.now())).sha; } catch (e) { return undefined; }
 }
+async function putRaw(path, content, message) {
+  for (let n = 0; ; n++) {
+    const sha = n === 0 && path in shas ? shas[path] : await currentSha(path);
+    try {
+      const r = await gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message, content, branch: 'main', ...(sha ? { sha } : {}) }) });
+      shas[path] = r.content?.sha; return r;
+    } catch (e) {
+      if (!/409|422/.test(e.message) || n >= 3) throw e;
+      delete shas[path];
+      await new Promise((ok) => setTimeout(ok, 1200 * (n + 1)));
+    }
+  }
+}
+const putFile = (path, obj, message) => putRaw(path, btoa(JSON.stringify(obj)), message);
 async function delFile(path, message) {
-  const cur = await gh('/contents/' + path + '?ref=main');
-  await gh('/contents/' + path, { method: 'DELETE', body: JSON.stringify({ message, sha: cur.sha, branch: 'main' }) });
+  const sha = shas[path] || await currentSha(path);
+  await gh('/contents/' + path, { method: 'DELETE', body: JSON.stringify({ message, sha, branch: 'main' }) });
+  delete shas[path];
 }
 async function putItem(upd, message) {
   upd.updatedAt = Date.now();
@@ -686,7 +703,7 @@ async function uploadPhoto(kind, file) {
   }
 }
 async function removeScan(btn, kind) {
-  if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Appuie encore pour retirer'; setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Retirer le scan ' + kind; }, 4000); return; }
+  if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Appuie encore pour retirer'; setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Retirer le ' + kind; }, 4000); return; }
   btn.disabled = true; btn.textContent = 'Suppression…';
   try {
     const upd = baseItem(), old = upd.scans[kind];
@@ -767,7 +784,7 @@ function edited() {
   return upd;
 }
 async function gh(path, opt = {}) {
-  const r = await fetch('https://api.github.com/repos/' + REPO + path, { ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.headers || {}) } });
+  const r = await fetch('https://api.github.com/repos/' + REPO + path, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opt.headers || {}) } });
   if (!r.ok) throw new Error('GitHub ' + r.status);
   return r.json();
 }
@@ -781,7 +798,7 @@ async function saveEdit() {
     msg.textContent = 'Sauvegardé sur GitHub. Le site public se met à jour en une minute environ.';
   } catch (e) {
     btn.textContent = 'Enregistrer';
-    msg.textContent = 'Échec (' + e.message + '). Si ton jeton a expiré, déconnecte-le et ajoutes-en un nouveau.';
+    msg.textContent = 'Échec (' + e.message + '). Réessaie dans quelques secondes ; si ça persiste, ton jeton a peut-être expiré : remplace-le dans « Partage et réglages ».';
   }
   btn.disabled = false;
 }
@@ -1035,8 +1052,7 @@ $('#dash').addEventListener('click', (e) => { const b = e.target.closest('[data-
 
 /* ---------- Partage et réglages ---------- */
 async function saveKeys(next, label) {
-  const cur = await gh('/contents/keys.json?ref=main');
-  await gh('/contents/keys.json', { method: 'PUT', body: JSON.stringify({ message: label, content: btoa(unescape(encodeURIComponent(JSON.stringify(next)))), sha: cur.sha, branch: 'main' }) });
+  await putRaw('keys.json', btoa(unescape(encodeURIComponent(JSON.stringify(next)))), label);
   keys = next;
 }
 function renderGuests() {

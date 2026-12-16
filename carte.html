@@ -97,7 +97,7 @@ async function card() {
   const total = c.set?.cardCount?.official;
   const num = c.localId + (total && !/^[A-Z]/.test(c.localId) ? '/' + total : '');
   const p = c.pricing?.cardmarket || {};
-  const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && !['updated', 'unit', 'idProduct'].includes(k)).sort((a, b) => (a.startsWith('trend') ? -1 : 0) - (b.startsWith('trend') ? -1 : 0));
+  const ks = Object.keys(p).filter((k) => typeof p[k] === 'number' && p[k] > 0 && !['updated', 'unit', 'idProduct'].includes(k)).sort((a, b) => (a.startsWith('trend') ? -1 : 0) - (b.startsWith('trend') ? -1 : 0));
   const lab = (k) => (LABELS[k.replace('-holo', '')] || k) + (k.endsWith('-holo') ? ' (holo)' : '');
   const h = p.trend == null && p['trend-holo'] != null ? '-holo' : '';
   const hv = p['trend' + h] ?? p['avg' + h] ?? null, hd = p['trend' + h] != null && p['avg30' + h] ? (p['trend' + h] - p['avg30' + h]) / p['avg30' + h] : null;
