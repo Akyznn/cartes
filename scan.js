@@ -87,6 +87,24 @@ const Scan = (() => {
     for (let y = 0; y < h; y++) edge.push(d[y * w], d[y * w + 1], d[y * w + w - 2], d[y * w + w - 1]);
     edge.sort((p, q) => p - q);
     const t = Math.min(140, Math.max(24, edge[Math.floor(edge.length * 0.98)] + 22));
+    // masque nettoyé par ouverture (érosion puis dilatation, rayon 2 px) : efface les traînées fines
+    // d'un fond texturé (tissu, bois) collées au bord de la carte, sans toucher à la carte elle-même
+    let mk = new Uint8Array(N); for (let i = 0; i < N; i++) mk[i] = d[i] > t ? 1 : 0;
+    const pass = (src, horiz, keep) => {   // keep=1 : érosion (tous voisins à 1), keep=0 : dilatation (un voisin à 1)
+      const out = new Uint8Array(N), r = 2;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let v = keep;
+        for (let k = -r; k <= r && v === keep; k++) {
+          const xx = horiz ? x + k : x, yy = horiz ? y : y + k;
+          const s2 = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src[yy * w + xx];
+          if (keep ? !s2 : s2) v = 1 - keep;
+        }
+        out[y * w + x] = v;
+      }
+      return out;
+    };
+    mk = pass(pass(pass(pass(mk, true, 1), false, 1), true, 0), false, 0);
+    for (let i = 0; i < N; i++) if (!mk[i]) d[i] = 0;
     // plus grande zone connexe au-dessus du seuil
     const lab = new Int32Array(N), q = new Int32Array(N); let bestId = 0, bestN = 0, bestBox = 0, id = 0;
     for (let s0 = 0; s0 < N; s0++) {
