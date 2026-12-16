@@ -227,7 +227,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161051'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161057'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -547,8 +547,9 @@ async function openDetail(id) {
   // Cardmarket nomme les produits scellés en anglais : on cherche avec leur nom anglais
   // Cardmarket nomme ses produits en anglais : nom anglais de la carte (chargé juste après), sans le numéro qui fait échouer la recherche
   const cmQ = it.cmQuery || (isCard ? (c?.nameEn || it.name || '') : (it.name || ''));
-  const cmUrl = it.cardmarketUrl || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(cmQ) + '&' + cmFilters;
   const cmDirect = it.cardmarketId ? 'https://www.cardmarket.com/fr/Pokemon/Products?idProduct=' + encodeURIComponent(it.cardmarketId) + '&' + cmFilters : '';
+  // Lien direct de la fiche en priorité ; la recherche par nom n'est qu'un dernier recours
+  const cmUrl = it.cardmarketUrl || cmDirect || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(cmQ) + '&' + cmFilters;
 
   const info = isCard
     ? rows([['Extension', c?.set?.name || it.setName], ['Numéro', num], ['Rareté', c?.rarity || it.rarity], ['Illustrateur', c?.illustrator], ['Type', (c?.types || []).join(', ')], ['PV', c?.hp]])
@@ -582,7 +583,7 @@ async function openDetail(id) {
     (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
       '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a></div>' +
       '<p class="mute" style="margin:0;font-size:13px">Le tag NFC ouvre la même fiche publique que le QR code de l’étiquette. Il faut l’app gratuite <a href="https://apps.apple.com/app/nfc-helper/id6472720100" target="_blank" rel="noopener">NFC Helper</a>.</p></div>' : '') +
-    '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a id="cmLink" href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>' + (cmDirect ? ' · <a href="' + esc(cmDirect) + '" target="_blank" rel="noopener">Lien direct (test)</a>' : '') + '</p></section>';
+    '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a id="cmLink" href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
   show($('#detail'), true);
   $('#detail').scrollTop = 0;
   document.body.style.overflow = 'hidden';
@@ -591,7 +592,7 @@ async function openDetail(id) {
   if (isCard && imgs.length) Holo.attach();
   if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(it, c));
   $('#shareOne').addEventListener('click', () => shareOne(it, c));
-  if (isCard && c?.id && !c.nameEn && !it.cardmarketUrl && !it.cmQuery) {
+  if (isCard && c?.id && !c.nameEn && !it.cardmarketUrl && !it.cardmarketId && !it.cmQuery) {
     get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(c.id)).then((en) => {
       if (!en.name) return; c.nameEn = en.name;
       const a = $('#cmLink'); if (a && current === it) a.href = 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(en.name) + '&' + cmFilters;
@@ -630,12 +631,11 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 function shareUrl(it, c) {
   const base = new URL('carte.html', location.href).href.split('#')[0];
   if (it.kind === 'carte') {
-    const u = it.cardmarketUrl || (it.cardmarketId ? 'https://www.cardmarket.com/fr/Pokemon/Products?idProduct=' + encodeURIComponent(it.cardmarketId) + '&language=2&minCondition=2' : '');
-    return cardPageUrl(it) + '|' + b64u(clean({ c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '', u }));
+    return cardPageUrl(it, { c: it.condition, l: it.lang, g: it.graded, q: qty(it) > 1 ? qty(it) : '' });
   }
   const img = it.image || '';
   return base + '#p|' + b64u(clean({ n: it.name, s: it.setName, t: it.type, k: it.contents, r: it.release, i: /^https:/.test(img) ? img : '', v: it.cardmarket?.price, d: it.cardmarket?.date, m: it.msrp?.amount,
-    b: it.boosters, q: qty(it) > 1 ? qty(it) : '', c: it.condition, l: it.lang, e: it.seal, u: it.cardmarketUrl, x: it.cmQuery }));
+    b: it.boosters, q: qty(it) > 1 ? qty(it) : '', c: it.condition, l: it.lang, e: it.seal, u: it.cardmarketUrl, i: it.cardmarketId, x: it.cmQuery }));
 }
 async function shareOne(it, c) {
   const url = shareUrl(it, c), msg = $('#shareMsg');
@@ -747,10 +747,12 @@ function fitText(ctx, text, x, y, maxW, size, weight, family, color) {
 }
 
 /* ---------- Étiquette type « grading » ---------- */
-const cardPageUrl = (it) => {
+const cardPageUrl = (it, extra = {}) => {
   const pc = (it.images || []).find((u) => u.includes('pokecardex'));
   const m = pc && pc.match(/sets\/([^/]+)\/FR\/([^.?]+)/);
-  return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || cards[it.id]?.id || '') + (m ? '/' + m[1] + '/' + m[2] : '');
+  const ex = clean({ ...extra, i: it.cardmarketId, u: it.cardmarketUrl });
+  return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || cards[it.id]?.id || '') + (m ? '/' + m[1] + '/' + m[2] : '') +
+    (Object.keys(ex).length ? '|' + b64u(ex) : '');
 };
 async function makeLabel(it, c) {
   const btn = $('#mkLabel'); btn.disabled = true; btn.textContent = 'Création…';

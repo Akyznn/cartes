@@ -58,6 +58,9 @@ const head = (name, sub, v, lab, d) => '<div class="dhead"><div><h1>' + esc(name
 const [ref, extra] = decodeURIComponent(location.hash.slice(1)).split('|');
 let ex = {};
 try { if (extra) ex = JSON.parse(decodeURIComponent(escape(atob(extra.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { ex = {}; }
+// Lien Cardmarket direct enregistré sur la fiche (identifiant produit ou URL), sinon rien
+const cmLink = (o, f) => (/^https:\/\/www\.cardmarket\.com\//.test(o.u || '') && o.u) ||
+  (/^[\w-]+$/.test(String(o.i ?? '')) ? 'https://www.cardmarket.com/fr/Pokemon/Products?idProduct=' + o.i + '&' + f : '');
 const exemplaire = (rows) => rows.some((r) => r[1]) ? '<section><h2>EXEMPLAIRE PARTAGÉ</h2>' + box(rows) + '</section>' : '';
 
 function product() {
@@ -65,7 +68,7 @@ function product() {
   if (!p.n) { m.innerHTML = '<p class="mute">Produit introuvable.</p>'; return; }
   document.title = p.n;
   const cote = typeof p.v === 'number' ? p.v : null;
-  const cm = p.u || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(p.x || p.n) + '&language=2';
+  const cm = cmLink(p, 'language=2') || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(p.x || p.n) + '&language=2';
   m.innerHTML =
     (p.i ? '<div class="pic sq"><img src="' + esc(p.i) + '" alt="' + esc(p.n) + '"></div>' : '') +
     head(p.n, p.s || '', cote ?? p.m ?? null, cote != null ? 'Cote' : 'MSRP') +
@@ -95,7 +98,7 @@ async function card() {
   const h = p.trend == null && p['trend-holo'] != null ? '-holo' : '';
   const hv = p['trend' + h] ?? p['avg' + h] ?? null, hd = p['trend' + h] != null && p['avg30' + h] ? (p['trend' + h] - p['avg30' + h]) / p['avg30' + h] : null;
   const rows = [['Extension', c.set?.name], ['Numéro', num], ['Rareté', c.rarity], ['Illustrateur', c.illustrator], ['Type', (c.types || []).join(', ')], ['PV', c.hp]];
-  const cm = (/^https:\/\/www\.cardmarket\.com\//.test(ex.u || '') && ex.u) || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(enName || c.name) + '&language=2&minCondition=2';
+  const cm = cmLink(ex, 'language=2&minCondition=2') || 'https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=' + encodeURIComponent(enName || c.name) + '&language=2&minCondition=2';
   document.title = c.name + ' · ' + (c.set?.name || '');
   m.innerHTML =
     (imgs.length ? Holo.markup('<img id="img" src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '">', Holo.cls(c.rarity, c.localId, total)) : '') +
