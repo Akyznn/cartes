@@ -234,7 +234,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161139'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612161203'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -607,7 +607,7 @@ async function openDetail(id) {
 
   $('#back').addEventListener('click', closeDetail);
   if (isCard && imgs.length) Holo.attach();
-  if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(it, c));
+  if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(current, c));
   $('#shareOne').addEventListener('click', () => shareOne(it, c));
   if (isCard && c?.id && !c.nameEn && !it.cardmarketUrl && !it.cardmarketId && !it.cmQuery) {
     get('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(c.id)).then((en) => {
@@ -904,6 +904,8 @@ async function exportPng(canvas, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const fileName = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-|-$/g, '');
+// Comme fitText, mais centré (textAlign déjà réglé par l'appelant)
+function fitTextC(ctx, text, x, y, maxW, size, weight, family, color) { fitText(ctx, text, x, y, maxW, size, weight, family, color); }
 // Écrit un texte sur une ligne, en réduisant la police s'il dépasse
 function fitText(ctx, text, x, y, maxW, size, weight, family, color) {
   let s = size;
@@ -934,8 +936,36 @@ async function makeLabel(it, c) {
     x.fillStyle = '#111318';
     for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.dark(r, k)) x.fillRect(qx + (k + 1) * cell, qy + (r + 1) * cell, cell, cell);
     x.fillRect(qx - 24, 40, 3, H - 70);
+    // Encadré de note : vraie note si la carte est gradée (champ « Gradée »), sinon estimation PSA du centrage
+    let badge = null;
+    const real = String(it.graded || '').trim();
+    if (real) {
+      const m = real.match(/^([A-Za-z]+)\s*([\d.,]+)\b(.*)$/);
+      badge = { top: m ? m[1].toUpperCase() : 'NOTE', big: m ? m[2].replace('.', ',') : real, cap: [m && m[3].trim() ? m[3].trim().toUpperCase() : 'CARTE GRADÉE'], real: true };
+    } else if (it.scans?.recto) {
+      try {
+        const f = await centOf(it, 'recto'), b = await centOf(it, 'verso');
+        const g = f.m && Scan.grades(f.m, b.m).find((v) => v.name === 'PSA');
+        if (g && !/^sous/.test(g.grade)) badge = { top: 'PSA', big: g.grade, cap: ['CENTRAGE', b.m ? 'ESTIMÉ' : 'ESTIMÉ (RECTO)'] };
+      } catch (e) {}
+    }
+    let textRight = qx - 24;
+    if (badge) {
+      const bw = 210, bh = H - 104, bx = qx - 24 - 26 - bw, by = 52;
+      x.save();
+      x.lineWidth = 6; x.strokeStyle = '#111318';
+      if (!badge.real) x.setLineDash([18, 10]);           // pointillés : ce n'est pas une vraie note
+      x.strokeRect(bx, by, bw, bh); x.restore();
+      x.fillStyle = badge.real ? '#111318' : '#F5C542'; x.fillRect(bx + 3, by + 3, bw - 6, 62);
+      x.textAlign = 'center';
+      fitTextC(x, badge.top, bx + bw / 2, by + 50, bw - 30, 40, '700', 'Inter, sans-serif', badge.real ? '#fff' : '#111318');
+      fitTextC(x, badge.big, bx + bw / 2, by + 196, bw - 30, 130, '700', '"Space Grotesk", sans-serif', '#111318');
+      badge.cap.forEach((t, n) => fitTextC(x, t, bx + bw / 2, by + bh - 52 + n * 30 - (badge.cap.length - 1) * 4, bw - 24, 24, '700', 'Inter, sans-serif', '#5a606e'));
+      x.textAlign = 'left';
+      textRight = bx - 10;
+    }
     // textes
-    const tw = qx - 24 - P * 2, total = c?.set?.cardCount?.official;
+    const tw = textRight - P * 2, total = c?.set?.cardCount?.official;
     const num = (c?.localId || it.localId || '') + (total && !/^[A-Z]/.test(c?.localId || '') ? '/' + total : '');
     x.textBaseline = 'alphabetic';
     fitText(x, it.name, P + 6, 130, tw, 72, '700', '"Space Grotesk", sans-serif', '#111318');
