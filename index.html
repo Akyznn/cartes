@@ -80,8 +80,9 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
     <div style="display:flex;gap:8px"><button id="scanBtn" class="owner" aria-label="Scanner un code-barres" style="width:46px;padding:0;display:grid;place-items:center"><svg width="22" height="20" viewBox="0 0 24 22" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6V3h3M18 3h3v3M21 16v3h-3M6 19H3v-3"/><path d="M7 7v8M10 7v8M13 7v8M16.5 7v8" stroke-width="1.6"/></svg></button><button id="openSettings" class="owner" aria-label="Partage et réglages" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button><button id="refresh" aria-label="Actualiser les données" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="lockNow" class="owner" aria-label="Verrouiller" style="width:46px;padding:0;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5C542" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button></div>
   </header>
-  <div class="views" role="tablist"><button id="vCol" aria-pressed="true">Collection</button><button id="vDash" aria-pressed="false">Tableau de bord</button></div>
+  <div class="views" role="tablist"><button id="vCol" aria-pressed="true">Collection</button><button id="vExt" aria-pressed="false">Extensions</button><button id="vDash" aria-pressed="false">Tableau de bord</button></div>
   <div id="dash" class="hide"></div>
+  <div id="ext" class="hide"></div>
   <div class="tools" id="colTools">
     <input id="q" type="search" placeholder="Nom, extension, illustrateur, code…" aria-label="Rechercher">
     <div class="tabs" id="tabs"></div>
@@ -199,8 +200,8 @@ body:not(.guest) .guestonly{display:none!important}
 
 
 <style>
-.views{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border-radius:14px;padding:4px;margin-top:16px}
-.views button{height:40px;border:0;border-radius:10px;font-weight:500}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--card);border-radius:14px;padding:4px;margin-top:16px}
+.views button{height:40px;border:0;border-radius:10px;font-weight:500;font-size:13px;padding:0 2px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #dash{display:flex;flex-direction:column;gap:22px;margin-top:18px}
 #dash>h2{font-size:22px;margin-top:10px}
@@ -256,6 +257,41 @@ body:not(.guest) .guestonly{display:none!important}
 .rt em.up{color:#7ee0a1}.rt em.down{color:#ff9b8a}
 #tip{position:fixed;z-index:20;pointer-events:none;background:#EEF0F4;color:#111318;font-size:13px;font-weight:500;padding:6px 10px;border-radius:8px;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 </style>
+<style>
+#ext{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.xseg{display:flex;gap:8px;flex-wrap:wrap}
+.xseg button{height:36px;border-radius:999px;font-size:14px}
+.xseg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.setlist{display:flex;flex-direction:column;gap:8px}
+.setrow{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;height:auto;min-height:64px;padding:10px 12px;background:var(--card);border:0;border-radius:14px;text-align:left}
+.setrow img{width:34px;height:34px;object-fit:contain}
+.setrow b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.setrow small{display:block;font-size:12px;color:var(--mute)}
+.setrow em{font-style:normal;font-size:14px;font-weight:600;white-space:nowrap}
+.setrow em.done{color:var(--acc)}
+.prog{display:block;height:6px;border-radius:3px;background:#2A2E39;overflow:hidden;margin-top:6px}
+.prog::after{content:'';display:block;height:100%;width:var(--w);background:var(--acc);border-radius:3px}
+.xgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px 10px}
+.xc{display:flex;flex-direction:column;gap:4px;background:none;border:0;padding:0;height:auto;text-align:left}
+.xc .thumb img{transition:filter .2s,opacity .2s}
+.xc.miss .thumb img{filter:grayscale(1) brightness(.75);opacity:.38}
+.xc b{font-size:12px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xc span.n{font-size:11px;color:var(--mute)}
+.xc.miss b{color:var(--mute)}
+.vb{position:absolute;right:4px;top:4px;z-index:1;display:flex;gap:3px}
+.vb i{font:700 10px/18px Inter,sans-serif;font-style:normal;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#111318;text-align:center}
+.vb i.r{background:linear-gradient(135deg,#9be7ff,#d6a8ff,#ffd59b)}
+#xsheet{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#xsheet .sh{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:#181B22;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:14px}
+#xsheet .top2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:start}
+#xsheet .top2 .thumb{border-radius:8px}
+#xsheet h2{font-size:22px}
+.vrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px;min-height:56px}
+.vrow>span{font-size:15px}.vrow>span small{display:block;font-size:12px;color:var(--mute)}
+.vrow .acts{display:flex;gap:6px}.vrow .acts button{height:40px;font-size:14px;padding:0 12px}
+.addb{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.addb button{padding:0 8px;font-size:15px}
+</style>
 <script src="qr.js"></script>
 <script src="crypto.js"></script>
 <script src="holo.js"></script>
@@ -272,7 +308,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612161751'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612191332'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -380,6 +416,12 @@ async function openJSON(path) {
 async function loadItems() {
   let man = { items: [] };
   try { man = await (await fetch('data/manifest.json', { cache: 'no-store' })).json(); } catch (e) {}
+  // Ajouts et retraits faits depuis l'app, pas encore publiés par GitHub Pages
+  const pm = pendMan();
+  pm.add = pm.add.filter((x) => !man.items.includes(x.id) && Date.now() - x.t < 3600e3);
+  pm.del = pm.del.filter((x) => man.items.includes(x.id) && Date.now() - x.t < 3600e3);
+  savePendMan(pm);
+  man.items = [...man.items.filter((id) => !pm.del.some((x) => x.id === id)), ...pm.add.map((x) => x.id)];
   const res = await Promise.all(man.items.map(async (id) => {
     const remote = await openJSON('data/items/' + id + '.json?' + Date.now()).catch(() => null);
     // Le site GitHub met quelques minutes à publier une modification : en attendant, on garde la version enregistrée ici
@@ -465,6 +507,7 @@ async function loadThumbs() {
 /* ---------- Liste ---------- */
 function render() {
   if (!$('#dash').classList.contains('hide')) renderDash();
+  if (!$('#ext').classList.contains('hide')) renderExt();
   const nc = items.filter((i) => i.kind === 'carte').reduce((s, i) => s + qty(i), 0);
   const ns = items.filter((i) => i.kind !== 'carte').reduce((s, i) => s + qty(i), 0);
   const pending = items.some((i) => i.kind === 'carte' && !(i.id in cards));
@@ -503,7 +546,7 @@ function render() {
   const tile = (i) => {
     const c = cards[i.id];
     const imgs = imgList(i, 'low');
-    const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') : (i.setName || '');
+    const sub = i.kind === 'carte' ? (c?.set?.name || i.setName || '') + ' · ' + (c?.localId || i.localId || '') + (i.variant === 'reverse' ? ' · Reverse' : '') : (i.setName || '');
     const v = value(i);
     const pill = typeof v === 'number' ? '<span class="pill">' + v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 }) + '</span>' : '';
     const sig = [imgs.join('|'), i.short || i.name, qty(i), sub, v].join('~');
@@ -575,7 +618,7 @@ async function openDetail(id) {
   const total = c?.set?.cardCount?.official;
   const num = (c?.localId || it.localId || '') + (total ? '/' + total : (it.setTotal ? '/' + it.setTotal : ''));
   const sides = ['recto', 'verso'].filter((k) => it.scans?.[k]);
-  const chips = isCard ? [c?.rarity || it.rarity, (c?.types || []).join(', '), c?.hp ? 'PV ' + c.hp : '', it.lang] : ['Scellé', it.type, it.lang];
+  const chips = isCard ? [c?.rarity || it.rarity, it.variant === 'reverse' ? 'Reverse' : '', (c?.types || []).join(', '), c?.hp ? 'PV ' + c.hp : '', it.lang] : ['Scellé', it.type, it.lang];
 
   let price = '';
   if (isCard) {
@@ -617,13 +660,14 @@ async function openDetail(id) {
     (isCard && it.scans?.recto ? '<section id="centSec"><h3>CENTRAGE (ESTIMATION)</h3><div id="centBody"><p class="mute" style="margin:0">Mesure des bordures sur ton scan…</p></div>' +
       '<div class="upl" style="margin-top:8px"><button type="button" data-adj="recto">Vérifier le recto</button>' + (it.scans?.verso ? '<button type="button" data-adj="verso">Vérifier le verso</button>' : '') + '</div></section>' : '') +
     '<section><h3>INFOS ' + (isCard ? 'DE LA CARTE' : 'DU PRODUIT') + '</h3>' + info + '</section>' +
-    '<section class="guestonly"><h3>EXEMPLAIRE</h3>' + rows([['État', it.condition], ['Langue', it.lang], [isCard ? 'Gradée' : 'Blister', isCard ? it.graded : it.seal], ['Quantité', qty(it) > 1 ? '×' + qty(it) : '']]) + '</section>' +
+    '<section class="guestonly"><h3>EXEMPLAIRE</h3>' + rows([['État', it.condition], ['Langue', it.lang], ...(isCard ? [['Version', it.variant === 'reverse' ? 'Reverse' : 'Normale']] : []), [isCard ? 'Gradée' : 'Blister', isCard ? it.graded : it.seal], ['Quantité', qty(it) > 1 ? '×' + qty(it) : '']]) + '</section>' +
     '<section class="owner"><h3>MON EXEMPLAIRE</h3><div class="form">' +
       '<label>État<select id="fEtat">' + ETATS.map((e) => '<option' + (e === (it.condition || '') ? ' selected' : '') + '>' + esc(e) + '</option>').join('') + '</select></label>' +
       '<label>Prix payé à l’unité (€)<input id="fPrix" inputmode="decimal" value="' + esc(it.pricePaid ?? '') + '"></label>' +
       '<label>Langue<input id="fLang" value="' + esc(it.lang || '') + '"></label>' +
       '<label>Quantité<input id="fQty" inputmode="numeric" value="' + esc(qty(it)) + '"></label>' +
       '<label>' + (isCard ? 'Gradée' : 'Blister') + '<input id="fGrade" value="' + esc(isCard ? it.graded || '' : it.seal || '') + '"></label>' +
+      (isCard ? '<label>Version<select id="fVar"><option value="">Normale</option><option value="reverse"' + (it.variant === 'reverse' ? ' selected' : '') + '>Reverse</option></select></label><span></span>' : '') +
       (isCard ? '' : '<label>Cote Cardmarket (€)<input id="fCote" inputmode="decimal" value="' + esc(it.cardmarket?.price ?? '') + '"></label><span></span>') +
       '<label class="full">Notes<textarea id="fNotes" rows="2">' + esc(it.notes || '') + '</textarea></label>' +
       '<div class="full" style="display:flex;flex-direction:column;gap:8px">' + (token
@@ -1160,7 +1204,7 @@ function edited() {
   const it = current, isCard = it.kind === 'carte';
   const upd = { ...it, condition: $('#fEtat').value, pricePaid: num($('#fPrix').value), quantity: Math.max(1, Math.round(num($('#fQty').value) || 1)), lang: $('#fLang').value.trim(), notes: $('#fNotes').value.trim() };
   delete upd._pos;
-  if (isCard) upd.graded = $('#fGrade').value.trim();
+  if (isCard) { upd.graded = $('#fGrade').value.trim(); if ($('#fVar').value === 'reverse') upd.variant = 'reverse'; else delete upd.variant; }
   else {
     upd.seal = $('#fGrade').value.trim();
     const cote = num($('#fCote').value);
@@ -1342,13 +1386,14 @@ async function makeReceipt() {
 
 /* ---------- Tableau de bord ---------- */
 function setView(v) {
-  const dash = v === 'dash';
-  $('#vCol').setAttribute('aria-pressed', !dash); $('#vDash').setAttribute('aria-pressed', dash);
-  ['#colTools', '#grid', '#colFoot'].forEach((sel) => show($(sel), !dash));
-  show($('#dash'), dash);
-  if (dash) renderDash();
+  [['#vCol', 'col'], ['#vExt', 'ext'], ['#vDash', 'dash']].forEach(([sel, k]) => $(sel).setAttribute('aria-pressed', v === k));
+  ['#colTools', '#grid', '#colFoot'].forEach((sel) => show($(sel), v === 'col'));
+  show($('#dash'), v === 'dash'); show($('#ext'), v === 'ext');
+  if (v === 'dash') renderDash();
+  if (v === 'ext') { extSig = ''; renderExt(); }
 }
 $('#vCol').addEventListener('click', () => setView('col'));
+$('#vExt').addEventListener('click', () => setView('ext'));
 $('#vDash').addEventListener('click', () => setView('dash'));
 function renderDash() {
   const eur0 = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 });
@@ -1537,6 +1582,194 @@ $('#npSave').addEventListener('click', async () => {
     $('#np1').value = $('#np2').value = '';
     m.textContent = 'Mot de passe changé. Pendant quelques minutes, le temps que GitHub publie, l’ancien peut encore être demandé.';
   } catch (e) { m.textContent = 'Échec (' + e.message + ').'; }
+});
+
+/* ---------- Extensions (liste complète des cartes, comme PokéCardex) ---------- */
+// Les listes viennent de data/sets (données publiques TCGdex, régénérées avec tools/extensions.mjs) : rien de privé dedans
+let extIdx = null, extSet = null, extFilter = 'all', extSig = '', extOnly = false;
+const extData = {};
+try { extOnly = localStorage.getItem('extOnly') === '1'; } catch (e) {}
+function pendMan() { try { const o = JSON.parse(localStorage.getItem('pendMan') || '{}'); return { add: o.add || [], del: o.del || [] }; } catch (e) { return { add: [], del: [] }; } }
+function savePendMan(o) { try { localStorage.setItem('pendMan', JSON.stringify(o)); } catch (e) {} }
+const RAR = { 'Common': 'Commune', 'Uncommon': 'Peu commune', 'Rare': 'Rare', 'Rare Holo': 'Rare holo', 'Holo Rare': 'Rare holo', 'Double rare': 'Double rare', 'Ultra Rare': 'Ultra rare', 'Illustration rare': 'Illustration rare', 'Special illustration rare': 'Illustration spéciale rare', 'Hyper rare': 'Hyper rare', 'ACE SPEC Rare': 'High-Tech rare', 'Shiny rare': 'Chromatique rare', 'Shiny Ultra Rare': 'Chromatique ultra rare', 'Secret Rare': 'Rare secrète', 'Mega Hyper Rare': 'Méga hyper rare', 'None': '' };
+const tidOf = (i) => i.tcgdexId || cards[i.id]?.id || '';
+const setIdOf = (tid) => tid.slice(0, tid.lastIndexOf('-'));
+// Fiches possédées par carte TCGdex et par version (normale / reverse)
+function owned() {
+  const m = {};
+  for (const i of items) if (i.kind === 'carte') { const t = tidOf(i); if (t) ((m[t] ||= { normal: [], reverse: [] })[i.variant === 'reverse' ? 'reverse' : 'normal']).push(i); }
+  return m;
+}
+const xImgs = (set, c, size) => [
+  'https://assets.tcgdex.net/fr/' + set.serie + '/' + set.id + '/' + c.l + '/' + size + '.webp',
+  ...(set.code ? ['https://pokecardex-scans.b-cdn.net/sets/' + set.code + '/FR/' + c.l + '.jpg?class=hd'] : []),
+  ...(c.tp ? ['https://tcgplayer-cdn.tcgplayer.com/product/' + c.tp + '_in_1000x1000.jpg'] : []),
+  'https://assets.tcgdex.net/en/' + set.serie + '/' + set.id + '/' + c.l + '/' + size + '.webp'];
+const xNum = (set, c) => c.l + (set.official && /^\d+$/.test(c.l) ? '/' + String(set.official).padStart(c.l.length, '0') : '');
+async function loadExtIdx() {
+  if (!extIdx) extIdx = await get('data/sets/index.json?v=' + APP_VERSION);
+  return extIdx;
+}
+async function loadExtSet(id) {
+  if (!extData[id]) extData[id] = await get('data/sets/' + encodeURIComponent(id) + '.json?v=' + APP_VERSION);
+  return extData[id];
+}
+async function renderExt(force) {
+  const el = $('#ext'), own = owned();
+  const sig = JSON.stringify([extSet, extFilter, extOnly, Object.entries(own).map(([t, v]) => t + v.normal.length + v.reverse.length).sort()]);
+  if (!force && sig === extSig) return;
+  extSig = sig;
+  if (!extIdx) {
+    el.innerHTML = '<p class="mute">Chargement des extensions…</p>';
+    try { await loadExtIdx(); } catch (e) { el.innerHTML = '<p class="err">Impossible de charger la liste des extensions (' + esc(e.message) + ').</p>'; extSig = ''; return; }
+    extSig = ''; return renderExt();
+  }
+  const bySet = {};
+  for (const t of Object.keys(own)) { const s2 = setIdOf(t); bySet[s2] = (bySet[s2] || 0) + 1; }
+  if (!extSet) {
+    el.innerHTML = '<div class="xseg"><button data-only="0" aria-pressed="' + !extOnly + '">Toutes les extensions</button><button data-only="1" aria-pressed="' + extOnly + '">Mes extensions</button></div>' +
+      extIdx.series.map((se) => {
+        const sets = se.sets.filter((x) => !extOnly || bySet[x.id]);
+        if (!sets.length) return '';
+        const have = sets.reduce((n, x) => n + Math.min(bySet[x.id] || 0, x.total), 0), tot = sets.reduce((n, x) => n + x.total, 0);
+        return '<h2 class="sec">' + esc(se.name) + '<span>' + have + ' / ' + tot + '</span></h2><div class="setlist">' + sets.map((x) => {
+          const h = Math.min(bySet[x.id] || 0, x.total), pc = h / x.total;
+          return '<button class="setrow" data-set="' + esc(x.id) + '"><img src="https://assets.tcgdex.net/univ/' + esc(se.id) + '/' + esc(x.id) + '/symbol.png" alt="" loading="lazy">' +
+            '<span><b>' + esc(x.name) + '</b><small>' + esc([x.code, x.release ? new Date(x.release).getFullYear() : ''].filter(Boolean).join(' · ')) + '</small><i class="prog" style="--w:' + (pc * 100).toFixed(1) + '%"></i></span>' +
+            '<em' + (h && h === x.total ? ' class="done"' : '') + '>' + h + ' / ' + x.total + '</em></button>';
+        }).join('') + '</div>';
+      }).join('') + (extOnly && !Object.keys(bySet).length ? '<div class="empty mute">Aucune carte de ces extensions dans ta collection pour l’instant.</div>' : '') +
+      '<p class="mute" style="font-size:13px;margin:6px 0 0">Listes TCGdex du ' + esc(new Date(extIdx.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) + '. Les nouvelles extensions arrivent quand Claude met les listes à jour.</p>';
+    return;
+  }
+  const meta = extIdx.series.flatMap((se) => se.sets.map((x) => ({ ...x, serieName: se.name }))).find((x) => x.id === extSet);
+  let set;
+  try { set = await loadExtSet(extSet); } catch (e) { el.innerHTML = '<button class="back" data-back>‹ Extensions</button><p class="err">Liste introuvable (' + esc(e.message) + ').</p>'; return; }
+  const st = (c) => own[set.id + '-' + c.l] || { normal: [], reverse: [] };
+  const has = (c) => st(c).normal.length + st(c).reverse.length > 0;
+  const nHave = set.cards.filter(has).length, nRv = set.cards.filter((c) => c.rv).length, hRv = set.cards.filter((c) => c.rv && st(c).reverse.length).length;
+  const list = set.cards.filter((c) => extFilter === 'all' || (extFilter === 'miss') !== has(c));
+  el.innerHTML = '<button class="back" data-back>‹ Extensions</button>' +
+    '<div><h2 style="font-size:26px">' + esc(set.name) + '</h2><p class="mute" style="margin:4px 0 0;font-size:14px">' + esc([meta?.serieName, set.code, set.release ? new Date(set.release).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : ''].filter(Boolean).join(' · ')) + '</p></div>' +
+    '<div class="stats"><div><b>' + nHave + ' / ' + set.cards.length + '</b><span>Cartes · ' + Math.round(nHave / set.cards.length * 100) + ' %</span></div>' +
+      (nRv ? '<div><b>' + hRv + ' / ' + nRv + '</b><span>Reverse</span></div>' : '') + '<div><b>' + (set.cards.length - nHave) + '</b><span>Manquantes</span></div></div>' +
+    '<i class="prog" style="--w:' + (nHave / set.cards.length * 100).toFixed(1) + '%;margin:0"></i>' +
+    '<div class="xseg">' + [['all', 'Toutes'], ['miss', 'Manquantes'], ['have', 'Possédées']].map(([k, l]) => '<button data-xf="' + k + '" aria-pressed="' + (extFilter === k) + '">' + l + '</button>').join('') + '</div>' +
+    (list.length ? '<div class="xgrid">' + list.map((c) => {
+      const s2 = st(c), on = has(c);
+      const badges = (s2.normal.length ? '<i>' + (s2.normal.length > 1 ? s2.normal.length : '✓') + '</i>' : '') + (s2.reverse.length ? '<i class="r">R' + (s2.reverse.length > 1 ? s2.reverse.length : '') + '</i>' : '');
+      return '<button class="xc' + (on ? '' : ' miss') + '" data-l="' + esc(c.l) + '" aria-label="' + esc(c.n + ' ' + c.l + (on ? ', possédée' : ', manquante')) + '"><div class="thumb">' + imgTag(xImgs(set, c, 'low'), '', true) +
+        (badges ? '<span class="vb">' + badges + '</span>' : '') + '</div><b>' + esc(c.n) + '</b><span class="n">' + esc(xNum(set, c)) + '</span></button>';
+    }).join('') + '</div>' : '<div class="empty mute">' + (extFilter === 'miss' ? 'Extension complète, bravo !' : 'Aucune carte de cette extension pour l’instant.') + '</div>');
+}
+$('#ext').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.closest('[data-back]')) { extSet = null; extFilter = 'all'; renderExt(true); scrollTo(0, 0); return; }
+  const o = t.closest('[data-only]');
+  if (o) { extOnly = o.dataset.only === '1'; try { localStorage.setItem('extOnly', extOnly ? '1' : '0'); } catch (x) {} renderExt(true); return; }
+  const r = t.closest('[data-set]');
+  if (r) { extSet = r.dataset.set; extFilter = 'all'; renderExt(true); scrollTo(0, 0); return; }
+  const f = t.closest('[data-xf]');
+  if (f) { extFilter = f.dataset.xf; renderExt(true); return; }
+  const c = t.closest('.xc');
+  if (c && extData[extSet]) xSheet(extData[extSet], extData[extSet].cards.find((x) => x.l === c.dataset.l));
+});
+
+// Feuille d'une carte : ce que je possède, et ajout rapide en Normale / Reverse / les deux
+function xSheet(set, c) {
+  if (!c) return;
+  document.getElementById('xsheet')?.remove();
+  const z = document.createElement('div'); z.id = 'xsheet'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', c.n);
+  document.body.appendChild(z);
+  const draw = (msg) => {
+    const s2 = owned()[set.id + '-' + c.l] || { normal: [], reverse: [] };
+    const vars = [...(c.ro ? [] : [['normal', 'Normale']]), ...(c.rv ? [['reverse', 'Reverse']] : [])];
+    const miss = vars.filter(([v]) => !s2[v].length);
+    const busy = z.dataset.busy === '1';
+    z.innerHTML = '<div class="sh">' +
+      '<div class="top2"><div class="thumb">' + imgTag(xImgs(set, c, 'high'), c.n) + '</div><div><h2>' + esc(c.n) + '</h2>' +
+        '<p class="mute" style="margin:6px 0 0;font-size:14px">' + esc(set.name + ' · ' + xNum(set, c)) + '</p>' +
+        (RAR[c.r] ?? c.r ? '<p class="mute" style="margin:2px 0 0;font-size:14px">' + esc(RAR[c.r] ?? c.r) + '</p>' : '') + '</div></div>' +
+      vars.map(([v, l]) => {
+        const mine = s2[v];
+        return '<div class="vrow"><span>' + l + '<small>' + (mine.length ? (mine.length > 1 ? mine.length + ' fiches' : 'Dans ta collection') : 'Manquante') + '</small></span><span class="acts">' +
+          mine.map((i, n) => '<button data-open="' + esc(i.id) + '">' + (mine.length > 1 ? 'Fiche ' + (n + 1) : 'Ouvrir la fiche') + '</button>').join('') +
+          (mine.length && token && !guest ? '<button data-del="' + esc(mine[mine.length - 1].id) + '" aria-label="Retirer de ma collection">Retirer</button>' : '') + '</span></div>';
+      }).join('') +
+      (guest ? '' : !token ? '<p class="mute" style="margin:0;font-size:14px">Connecte GitHub dans « Partage et réglages » pour ajouter des cartes depuis cette liste.</p>'
+        : miss.length ? '<div class="stack"><h3 style="margin:4px 0 0">AJOUTER À MA COLLECTION</h3><div class="addb">' +
+          miss.map(([v, l]) => '<button class="' + (miss.length === 1 ? 'pri' : '') + '" data-add="' + v + '"' + (busy ? ' disabled' : '') + '>' + l + '</button>').join('') +
+          (miss.length === 2 ? '<button class="pri" data-add="normal,reverse"' + (busy ? ' disabled' : '') + '>Les deux</button>' : '') + '</div>' +
+          '<span class="mute" style="font-size:13px">Ajoutée en 1 exemplaire, Near Mint, en français. Tu peux tout modifier ensuite dans la fiche.</span></div>' : '') +
+      (msg ? '<span class="mute" style="font-size:14px">' + msg + '</span>' : '') +
+      '<button data-x>Fermer</button></div>';
+  };
+  draw();
+  z.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t === z || t.closest('[data-x]')) { z.remove(); return; }
+    const op = t.closest('[data-open]');
+    if (op) { z.remove(); openDetail(op.dataset.open); return; }
+    const ad = t.closest('[data-add]');
+    if (ad && z.dataset.busy !== '1') {
+      z.dataset.busy = '1'; draw('Chiffrement et envoi…');
+      try { await addCards(set, c, ad.dataset.add.split(',')); z.dataset.busy = ''; draw('Ajoutée ✓'); }
+      catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + '). Réessaie ; si ton jeton a expiré, remplace-le dans « Partage et réglages ».</span>'); }
+      return;
+    }
+    const dl = t.closest('[data-del]');
+    if (dl && z.dataset.busy !== '1') {
+      if (dl.dataset.armed !== '1') { dl.dataset.armed = '1'; dl.textContent = 'Confirmer'; dl.classList.add('pri'); return; }
+      z.dataset.busy = '1'; draw('Retrait…');
+      try { await removeItem(dl.dataset.del); z.dataset.busy = ''; draw('Retirée de ta collection.'); }
+      catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + ').</span>'); }
+    }
+  });
+}
+// Le manifeste liste les fiches : on le relit à jour via l'API et on réessaie si quelqu'un l'a modifié entre-temps
+async function editManifest(fn, message) {
+  for (let n = 0; ; n++) {
+    const f = await gh('/contents/data/manifest.json?ref=main&t=' + Date.now());
+    const man = JSON.parse(atob(f.content.replace(/\n/g, '')));
+    man.items = fn(man.items);
+    try {
+      const r = await gh('/contents/data/manifest.json', { method: 'PUT', body: JSON.stringify({ message, content: btoa(JSON.stringify(man, null, 1) + '\n'), sha: f.sha, branch: 'main' }) });
+      shas['data/manifest.json'] = r.content?.sha; return;
+    } catch (e) {
+      if (!/409|422/.test(e.message) || n >= 4) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500 * (n + 1)));
+    }
+  }
+}
+let addQ = Promise.resolve();
+const queued = (fn) => { const p = addQ.then(fn); addQ = p.catch(() => {}); return p; };
+const addCards = (set, c, vars) => queued(async () => {
+  const day = new Date().toLocaleDateString('sv-SE'), news = [];
+  for (const v of vars) {
+    const it = { id: hex16(), kind: 'carte', name: c.n, localId: c.l, setCode: set.code, setName: set.name, tcgdexId: set.id + '-' + c.l, lang: 'Français', condition: 'Near Mint', quantity: 1, addedAt: day, photos: [], updatedAt: Date.now() };
+    if (v === 'reverse') it.variant = 'reverse';
+    if (set.official) it.setTotal = set.official;
+    if (c.cm) it.cardmarketId = String(c.cm);
+    it.images = [...(set.code ? ['https://pokecardex-scans.b-cdn.net/sets/' + set.code + '/FR/' + c.l + '.jpg?class=hd'] : []), ...(c.tp ? ['https://tcgplayer-cdn.tcgplayer.com/product/' + c.tp + '_in_1000x1000.jpg'] : [])];
+    const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(it)));
+    await putFile('data/items/' + it.id + '.json', box, 'Ajoute une carte depuis la liste des extensions');
+    try { localStorage.setItem('pend:' + it.id, JSON.stringify(box)); } catch (e) {}
+    news.push(it);
+  }
+  await editManifest((l) => [...l, ...news.map((i) => i.id).filter((id) => !l.includes(id))], 'Ajoute ' + news.length + ' carte' + (news.length > 1 ? 's' : '') + ' au manifeste');
+  const pm = pendMan(); pm.add.push(...news.map((i) => ({ id: i.id, t: Date.now() }))); savePendMan(pm);
+  const pos = items.reduce((m, i) => Math.max(m, i._pos ?? 0), 0);
+  news.forEach((it, n) => { it._pos = pos + 1 + n; items.push(it); });
+  render();
+  news.forEach((it) => resolve(it).then(render));
+});
+const removeItem = (id) => queued(async () => {
+  await editManifest((l) => l.filter((x) => x !== id), 'Retire une carte de la collection');
+  const pm = pendMan(); pm.add = pm.add.filter((x) => x.id !== id); pm.del.push({ id, t: Date.now() }); savePendMan(pm);
+  try { localStorage.removeItem('pend:' + id); } catch (e) {}
+  delFile('data/items/' + id + '.json', 'Supprime la fiche retirée').catch(() => {});
+  items = items.filter((i) => i.id !== id);
+  render();
 });
 
 init();
