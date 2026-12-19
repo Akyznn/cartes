@@ -282,8 +282,8 @@ body:not(.guest) .guestonly{display:none!important}
 .vb{position:absolute;right:4px;top:4px;z-index:1;display:flex;gap:3px}
 .vb i{font:700 10px/18px Inter,sans-serif;font-style:normal;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#111318;text-align:center}
 .vb i.r{background:linear-gradient(135deg,#9be7ff,#d6a8ff,#ffd59b)}
-#sync{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:15;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:#EEF0F4;color:#111318;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.45)}
-#sync.ok{background:#7ee0a1}#sync.err{background:#ff9b8a}#sync button{height:30px;padding:0 12px;border-radius:999px;border:1px solid #111318;color:#111318;font-size:13px}
+#sync{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 12px);pointer-events:none;z-index:15;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:#EEF0F4;color:#111318;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#sync.ok{background:#7ee0a1}#sync.err{background:#ff9b8a}#sync button{pointer-events:auto;height:30px;padding:0 12px;border-radius:999px;border:1px solid #111318;color:#111318;font-size:13px}
 #xsheet{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 #xsheet .sh{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:#181B22;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:14px}
 #xsheet .top2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:start}
@@ -291,7 +291,10 @@ body:not(.guest) .guestonly{display:none!important}
 #xsheet h2{font-size:22px}
 .vrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px;min-height:56px}
 .vrow>span{font-size:15px}.vrow>span small{display:block;font-size:12px;color:var(--mute)}
-.vrow .acts{display:flex;gap:6px}.vrow .acts button{height:40px;font-size:14px;padding:0 12px}
+.vrow .acts{display:flex;gap:6px}
+.vrow small a{color:var(--acc);text-decoration:none}
+.qty{display:flex;align-items:center;gap:4px;flex:none}.qty b{min-width:30px;text-align:center;font:600 17px 'Space Grotesk',sans-serif}
+.qty button{width:44px;height:44px;padding:0;font-size:20px}.qty button.rm{font-size:16px}.qty button.armed{width:auto;padding:0 10px;font-size:14px;background:#ff9b8a;color:#111318;border-color:#ff9b8a}.vrow .acts button{height:40px;font-size:14px;padding:0 12px}
 .addb{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
 .addb button{padding:0 8px;font-size:15px}
 </style>
@@ -311,7 +314,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612191347'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612191401'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 let hideCom = true; try { hideCom = localStorage.getItem('hideCom') !== '0'; } catch (e) {}
 
@@ -1597,6 +1600,7 @@ $('#npSave').addEventListener('click', async () => {
 
 /* ---------- Extensions (liste complète des cartes, comme PokéCardex) ---------- */
 // Les listes viennent de data/sets (données publiques TCGdex, régénérées avec tools/extensions.mjs) : rien de privé dedans
+const adding = new Set();
 let extIdx = null, extSet = null, extFilter = 'all', extSig = '', extOnly = false;
 const extData = {};
 try { extOnly = localStorage.getItem('extOnly') === '1'; } catch (e) {}
@@ -1627,7 +1631,7 @@ async function loadExtSet(id) {
 }
 async function renderExt(force) {
   const el = $('#ext'), own = owned();
-  const sig = JSON.stringify([extSet, extFilter, extOnly, Object.entries(own).map(([t, v]) => t + v.normal.length + v.reverse.length).sort()]);
+  const sig = JSON.stringify([extSet, extFilter, extOnly, Object.entries(own).map(([t, v]) => t + ':' + v.normal.map(qty).join('+') + ':' + v.reverse.map(qty).join('+')).sort()]);
   if (!force && sig === extSig) return;
   extSig = sig;
   if (!extIdx) {
@@ -1668,7 +1672,8 @@ async function renderExt(force) {
     '<div class="xseg">' + [['all', 'Toutes'], ['miss', 'Manquantes'], ['have', 'Possédées']].map(([k, l]) => '<button data-xf="' + k + '" aria-pressed="' + (extFilter === k) + '">' + l + '</button>').join('') + '</div>' +
     (list.length ? '<div class="xgrid">' + list.map((c) => {
       const s2 = st(c), on = has(c);
-      const badges = (s2.normal.length ? '<i>' + (s2.normal.length > 1 ? s2.normal.length : '✓') + '</i>' : '') + (s2.reverse.length ? '<i class="r">R' + (s2.reverse.length > 1 ? s2.reverse.length : '') + '</i>' : '');
+      const qn = s2.normal.reduce((n, i) => n + qty(i), 0), qr = s2.reverse.reduce((n, i) => n + qty(i), 0);
+      const badges = (qn ? '<i>' + (qn > 1 ? '×' + qn : '✓') + '</i>' : '') + (qr ? '<i class="r">R' + (qr > 1 ? '×' + qr : '') + '</i>' : '');
       return '<button class="xc' + (on ? '' : ' miss') + '" data-l="' + esc(c.l) + '" aria-label="' + esc(c.n + ' ' + c.l + (on ? ', possédée' : ', manquante')) + '"><div class="thumb">' + imgTag(xImgs(set, c, 'low'), '', true) +
         (badges ? '<span class="vb">' + badges + '</span>' : '') + '</div><b>' + esc(c.n) + '</b><span class="n">' + esc(xNum(set, c)) + '</span></button>';
     }).join('') + '</div>' : '<div class="empty mute">' + (extFilter === 'miss' ? 'Extension complète, bravo !' : 'Aucune carte de cette extension pour l’instant.') + '</div>');
@@ -1683,7 +1688,16 @@ $('#ext').addEventListener('click', (e) => {
   const f = t.closest('[data-xf]');
   if (f) { extFilter = f.dataset.xf; renderExt(true); return; }
   const c = t.closest('.xc');
-  if (c && extData[extSet]) xSheet(extData[extSet], extData[extSet].cards.find((x) => x.l === c.dataset.l));
+  if (!c || !extData[extSet]) return;
+  const set = extData[extSet], card = set.cards.find((x) => x.l === c.dataset.l);
+  const tid = set.id + '-' + card.l, s2 = owned()[tid];
+  // une seule version possible et pas encore possédée : ajout direct en un tap
+  if (token && !guest && !s2 && !(card.rv && !card.ro) && !adding.has(tid)) {
+    adding.add(tid);
+    addCards(set, card, [card.ro ? 'reverse' : 'normal']).catch((x) => syncMsg('Échec (' + x.message + ')', 'err')).finally(() => adding.delete(tid));
+    return;
+  }
+  xSheet(set, card);
 });
 
 // Feuille d'une carte : ce que je possède, et ajout rapide en Normale / Reverse / les deux
@@ -1702,10 +1716,12 @@ function xSheet(set, c) {
         '<p class="mute" style="margin:6px 0 0;font-size:14px">' + esc(set.name + ' · ' + xNum(set, c)) + '</p>' +
         (RAR[c.r] ?? c.r ? '<p class="mute" style="margin:2px 0 0;font-size:14px">' + esc(RAR[c.r] ?? c.r) + '</p>' : '') + '</div></div>' +
       vars.map(([v, l]) => {
-        const mine = s2[v];
-        return '<div class="vrow"><span>' + l + '<small>' + (mine.length ? (mine.length > 1 ? mine.length + ' fiches' : 'Dans ta collection') : 'Manquante') + '</small></span><span class="acts">' +
-          mine.map((i, n) => '<button data-open="' + esc(i.id) + '">' + (mine.length > 1 ? 'Fiche ' + (n + 1) : 'Ouvrir la fiche') + '</button>').join('') +
-          (mine.length && token && !guest ? '<button data-del="' + esc(mine[mine.length - 1].id) + '" aria-label="Retirer de ma collection">Retirer</button>' : '') + '</span></div>';
+        const mine = s2[v], q = mine.reduce((n, i) => n + qty(i), 0), last = mine[mine.length - 1];
+        const links = mine.map((i, n) => '<a href="#" data-open="' + esc(i.id) + '">' + (mine.length > 1 ? 'Fiche ' + (n + 1) : 'Ouvrir la fiche') + ' ›</a>').join(' · ');
+        return '<div class="vrow"><span>' + l + '<small>' + (mine.length ? links : 'Manquante') + '</small></span>' +
+          (mine.length ? (token && !guest
+            ? '<span class="qty"><button data-q="-1" data-id="' + esc(last.id) + '" aria-label="' + (qty(last) > 1 ? 'Un exemplaire de moins' : 'Retirer de ma collection') + '"' + (qty(last) > 1 ? '' : ' class="rm"') + '>' + (qty(last) > 1 ? '−' : '🗑') + '</button><b>' + q + '</b><button data-q="1" data-id="' + esc(last.id) + '" aria-label="Un exemplaire de plus">+</button></span>'
+            : '<b>×' + q + '</b>') : '') + '</div>';
       }).join('') +
       (guest ? '' : !token ? '<p class="mute" style="margin:0;font-size:14px">Connecte GitHub dans « Partage et réglages » pour ajouter des cartes depuis cette liste.</p>'
         : miss.length ? '<div class="stack"><h3 style="margin:4px 0 0">AJOUTER À MA COLLECTION</h3><div class="addb">' +
@@ -1720,13 +1736,21 @@ function xSheet(set, c) {
     const t = e.target;
     if (t === z || t.closest('[data-x]')) { z.remove(); return; }
     const op = t.closest('[data-open]');
-    if (op) { z.remove(); openDetail(op.dataset.open); return; }
+    if (op) { e.preventDefault(); z.remove(); openDetail(op.dataset.open); return; }
     const ad = t.closest('[data-add]');
     if (ad && z.dataset.busy !== '1') {
       z.dataset.busy = '1';
       try { await addCards(set, c, ad.dataset.add.split(',')); z.remove(); }
       catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + ').</span>'); }
       return;
+    }
+    const qb = t.closest('[data-q]');
+    if (qb) {
+      const it = items.find((i) => i.id === qb.dataset.id); if (!it) return;
+      const nq = qty(it) + Number(qb.dataset.q);
+      if (nq >= 1) { await setQty(it, nq); draw(); return; }
+      if (qb.dataset.armed !== '1') { qb.dataset.armed = '1'; qb.textContent = 'Retirer ?'; qb.classList.add('armed'); return; }
+      await removeItem(it.id); draw('Retirée de ta collection.'); return;
     }
     const dl = t.closest('[data-del]');
     if (dl && z.dataset.busy !== '1') {
@@ -1820,6 +1844,16 @@ const addCards = async (set, c, vars) => {
   render();
   news.forEach((it) => resolve(it).then(render));
   scheduleFlush();
+};
+const setQty = async (it, q) => {
+  const upd = { ...it, quantity: q, updatedAt: Date.now() }; delete upd._pos;
+  const box = JSON.stringify(await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd))));
+  const path = 'data/items/' + it.id + '.json';
+  if (!outbox.puts[path]) outbox.n++;
+  outbox.puts[path] = box; saveOutbox();
+  try { localStorage.setItem('pend:' + it.id, box); } catch (e) {}
+  upd._pos = it._pos; items[items.findIndex((i) => i.id === it.id)] = upd;
+  render(); scheduleFlush();
 };
 const removeItem = async (id) => {
   const path = 'data/items/' + id + '.json', unsent = outbox.manAdd.includes(id);
