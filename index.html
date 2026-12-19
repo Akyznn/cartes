@@ -68,6 +68,7 @@ button.pri{background:var(--acc);color:#111318;border:0;font-weight:600}
 .pill{position:absolute;left:5px;bottom:5px;z-index:1;padding:2px 7px;border-radius:999px;background:rgba(17,19,24,.88);color:#F5C542;font:600 11px/1.5 Inter,sans-serif;white-space:nowrap}
 .thumb{position:relative}.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.thumb.sq img{object-fit:contain;padding:6px;box-sizing:border-box}
 .item b{font-size:13px;line-height:1.2}.item span{font-size:12px;color:var(--mute);line-height:1.2}
+.comtog{display:block;width:100%;margin-top:14px;height:42px;font-size:14px;color:var(--mute);border-style:dashed}
 .empty{background:var(--card);border-radius:14px;padding:18px}
 .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media(max-width:520px){.filters{grid-template-columns:1fr 1fr}.filters select:last-child{grid-column:1/-1}}
@@ -310,8 +311,9 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612191338'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612191340'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
+let hideCom = true; try { hideCom = localStorage.getItem('hideCom') !== '0'; } catch (e) {}
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
 
@@ -536,9 +538,14 @@ function render() {
   fRar = opts('#fRar', fRar, rarOf, tab === 'scelle' ? 'Tous les types' : tab === 'carte' ? 'Toutes les raretés' : 'Raretés et types', 'Raretés des cartes', 'Types de produits scellés');
   const pre = (i) => (i.kind === 'carte' ? 'c:' : 's:');
   const qq = q.toLowerCase();
-  const shown = inTab.filter((i) => (!fSet || pre(i) + setOf(i) === fSet) && (!fRar || pre(i) + rarOf(i) === fRar) &&
+  // Communes masquées par défaut ; elles reviennent avec la recherche, le filtre de rareté ou le bouton
+  const isCom = (i) => i.kind === 'carte' && /^commune$/i.test(rarOf(i).trim());
+  const comOff = hideCom && !qq && !fRar;
+  const shownAll = inTab.filter((i) => (!fSet || pre(i) + setOf(i) === fSet) && (!fRar || pre(i) + rarOf(i) === fRar) &&
     (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq) ||
       (qq.replace(/^#/, '').length >= 4 && matchCode(i, qq))));
+  const shown = comOff ? shownAll.filter((i) => !isCom(i)) : shownAll;
+  const nCom = shownAll.filter(isCom).reduce((n, i) => n + qty(i), 0);
   const cmp = {
     'cote': (a, b) => (value(b) ?? -1) - (value(a) ?? -1),
     'cote-asc': (a, b) => (value(a) ?? 1e9) - (value(b) ?? 1e9),
@@ -561,7 +568,7 @@ function render() {
   const cardsL = shown.filter((i) => i.kind === 'carte'), sealedL = shown.filter((i) => i.kind !== 'carte');
   const html = items.length === 0
     ? '<div class="empty mute">Ta collection est vide pour l’instant.</div>'
-    : (section('Cartes', cardsL) + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
+    : (section('Cartes', cardsL) + (nCom && !qq && !fRar ? '<button class="comtog" data-com>' + (hideCom ? nCom + ' commune' + (nCom > 1 ? 's' : '') + ' masquée' + (nCom > 1 ? 's' : '') + ' · Afficher' : 'Masquer les communes') + '</button>' : '') + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
   patchGrid(html);
 }
 // Met à jour la grille en gardant les tuiles inchangées (évite que les images clignotent)
@@ -601,7 +608,7 @@ $('#refresh').addEventListener('click', async () => {
 });
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
 $('#q').addEventListener('input', (e) => { q = e.target.value; render(); });
-$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) openDetail(b.dataset.id); });
+$('#grid').addEventListener('click', (e) => { if (e.target.closest('[data-com]')) { hideCom = !hideCom; try { localStorage.setItem('hideCom', hideCom ? '1' : '0'); } catch (x) {} render(); return; } const b = e.target.closest('.item'); if (b) openDetail(b.dataset.id); });
 
 /* ---------- Fiche ---------- */
 const rows = (r) => '<div class="box">' + r.filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== '').map(([k, v]) => '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') + '</div>';
