@@ -311,7 +311,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612191341'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612191347'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 let hideCom = true; try { hideCom = localStorage.getItem('hideCom') !== '0'; } catch (e) {}
 
@@ -538,8 +538,8 @@ function render() {
   fRar = opts('#fRar', fRar, rarOf, tab === 'scelle' ? 'Tous les types' : tab === 'carte' ? 'Toutes les raretés' : 'Raretés et types', 'Raretés des cartes', 'Types de produits scellés');
   const pre = (i) => (i.kind === 'carte' ? 'c:' : 's:');
   const qq = q.toLowerCase();
-  // Cartes basiques (communes et peu communes) masquées par défaut ; elles reviennent avec la recherche, le filtre de rareté ou le bouton
-  const isCom = (i) => i.kind === 'carte' && /^(peu )?commune$/i.test(rarOf(i).trim());
+  // Cartes basiques (commune, peu commune, rare et rare holo) masquées par défaut ; elles reviennent avec la recherche, le filtre de rareté ou le bouton
+  const isCom = (i) => i.kind === 'carte' && /^((peu )?commune|rare|rare holo|holo rare)$/i.test(rarOf(i).trim());
   const comOff = hideCom && !qq && !fRar;
   const shownAll = inTab.filter((i) => (!fSet || pre(i) + setOf(i) === fSet) && (!fRar || pre(i) + rarOf(i) === fRar) &&
     (!qq || [i.name, i.short, i.setName, i.notes, cards[i.id]?.illustrator, cards[i.id]?.set?.name, cards[i.id]?.rarity].join(' ').toLowerCase().includes(qq) ||
@@ -568,7 +568,7 @@ function render() {
   const cardsL = shown.filter((i) => i.kind === 'carte'), sealedL = shown.filter((i) => i.kind !== 'carte');
   const html = items.length === 0
     ? '<div class="empty mute">Ta collection est vide pour l’instant.</div>'
-    : (section('Cartes', cardsL) + (nCom && !qq && !fRar ? '<button class="comtog" data-com>' + (hideCom ? nCom + ' carte' + (nCom > 1 ? 's' : '') + ' basique' + (nCom > 1 ? 's' : '') + ' masquée' + (nCom > 1 ? 's' : '') + ' (communes et peu communes) · Afficher' : 'Masquer les cartes basiques') + '</button>' : '') + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
+    : (section('Cartes', cardsL) + (nCom && !qq && !fRar ? '<button class="comtog" data-com>' + (hideCom ? nCom + ' carte' + (nCom > 1 ? 's' : '') + ' basique' + (nCom > 1 ? 's' : '') + ' masquée' + (nCom > 1 ? 's' : '') + ' (jusqu’à Rare) · Afficher' : 'Masquer les cartes basiques') + '</button>' : '') + section('Scellé', sealedL)) || '<div class="empty mute">Rien ne correspond.</div>';
   patchGrid(html);
 }
 // Met à jour la grille en gardant les tuiles inchangées (évite que les images clignotent)
