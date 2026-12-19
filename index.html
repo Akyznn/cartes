@@ -281,6 +281,8 @@ body:not(.guest) .guestonly{display:none!important}
 .vb{position:absolute;right:4px;top:4px;z-index:1;display:flex;gap:3px}
 .vb i{font:700 10px/18px Inter,sans-serif;font-style:normal;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#111318;text-align:center}
 .vb i.r{background:linear-gradient(135deg,#9be7ff,#d6a8ff,#ffd59b)}
+#sync{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:15;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:#EEF0F4;color:#111318;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#sync.ok{background:#7ee0a1}#sync.err{background:#ff9b8a}#sync button{height:30px;padding:0 12px;border-radius:999px;border:1px solid #111318;color:#111318;font-size:13px}
 #xsheet{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 #xsheet .sh{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:#181B22;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:14px}
 #xsheet .top2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:start}
@@ -308,7 +310,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612191332'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612191338'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -398,6 +400,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
     if (token) storeToken().catch(() => {});
   }
   show($('#lock'), false); show($('#app'), true);
+  if (token && !outboxEmpty()) scheduleFlush(800);
   resolveAll();
   loadThumbs();
   checkVersion();
@@ -418,7 +421,7 @@ async function loadItems() {
   try { man = await (await fetch('data/manifest.json', { cache: 'no-store' })).json(); } catch (e) {}
   // Ajouts et retraits faits depuis l'app, pas encore publiés par GitHub Pages
   const pm = pendMan();
-  pm.add = pm.add.filter((x) => !man.items.includes(x.id) && Date.now() - x.t < 3600e3);
+  pm.add = pm.add.filter((x) => !man.items.includes(x.id) && (Date.now() - x.t < 3600e3 || outbox.manAdd.includes(x.id)));
   pm.del = pm.del.filter((x) => man.items.includes(x.id) && Date.now() - x.t < 3600e3);
   savePendMan(pm);
   man.items = [...man.items.filter((id) => !pm.del.some((x) => x.id === id)), ...pm.add.map((x) => x.id)];
@@ -1083,6 +1086,7 @@ async function delFile(path, message) {
   delete shas[path];
 }
 async function putItem(upd, message) {
+  if (outbox.puts['data/items/' + upd.id + '.json'] || outbox.manAdd.includes(upd.id)) await flush();
   upd.updatedAt = Date.now();
   const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(upd)));
   await putFile('data/items/' + upd.id + '.json', box, message);
@@ -1712,38 +1716,84 @@ function xSheet(set, c) {
     if (op) { z.remove(); openDetail(op.dataset.open); return; }
     const ad = t.closest('[data-add]');
     if (ad && z.dataset.busy !== '1') {
-      z.dataset.busy = '1'; draw('Chiffrement et envoi…');
-      try { await addCards(set, c, ad.dataset.add.split(',')); z.dataset.busy = ''; draw('Ajoutée ✓'); }
-      catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + '). Réessaie ; si ton jeton a expiré, remplace-le dans « Partage et réglages ».</span>'); }
+      z.dataset.busy = '1';
+      try { await addCards(set, c, ad.dataset.add.split(',')); z.remove(); }
+      catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + ').</span>'); }
       return;
     }
     const dl = t.closest('[data-del]');
     if (dl && z.dataset.busy !== '1') {
       if (dl.dataset.armed !== '1') { dl.dataset.armed = '1'; dl.textContent = 'Confirmer'; dl.classList.add('pri'); return; }
-      z.dataset.busy = '1'; draw('Retrait…');
+      z.dataset.busy = '1';
       try { await removeItem(dl.dataset.del); z.dataset.busy = ''; draw('Retirée de ta collection.'); }
       catch (x) { z.dataset.busy = ''; draw('<span class="err">Échec (' + esc(x.message) + ').</span>'); }
     }
   });
 }
-// Le manifeste liste les fiches : on le relit à jour via l'API et on réessaie si quelqu'un l'a modifié entre-temps
-async function editManifest(fn, message) {
-  for (let n = 0; ; n++) {
-    const f = await gh('/contents/data/manifest.json?ref=main&t=' + Date.now());
-    const man = JSON.parse(atob(f.content.replace(/\n/g, '')));
-    man.items = fn(man.items);
-    try {
-      const r = await gh('/contents/data/manifest.json', { method: 'PUT', body: JSON.stringify({ message, content: btoa(JSON.stringify(man, null, 1) + '\n'), sha: f.sha, branch: 'main' }) });
-      shas['data/manifest.json'] = r.content?.sha; return;
-    } catch (e) {
-      if (!/409|422/.test(e.message) || n >= 4) throw e;
-      await new Promise((ok) => setTimeout(ok, 1500 * (n + 1)));
-    }
-  }
+// Envois groupés : les ajouts et retraits s'affichent tout de suite, puis partent ensemble en un seul commit GitHub
+// (API Git : un arbre + un commit, quel que soit le nombre de cartes). En attente, ils sont gardés chiffrés sur l'appareil.
+let outbox = { puts: {}, manAdd: [], manDel: [], n: 0 };
+try { const o = JSON.parse(localStorage.getItem('outbox') || 'null'); if (o) outbox = { puts: o.puts || {}, manAdd: o.manAdd || [], manDel: o.manDel || [], n: o.n || 0 }; } catch (e) {}
+const saveOutbox = () => { try { localStorage.setItem('outbox', JSON.stringify(outbox)); } catch (e) {} };
+const outboxEmpty = () => !Object.keys(outbox.puts).length && !outbox.manAdd.length && !outbox.manDel.length;
+const syncEl = document.createElement('div'); syncEl.id = 'sync'; syncEl.className = 'hide'; syncEl.setAttribute('role', 'status'); document.body.appendChild(syncEl);
+function syncMsg(text, kind) {
+  syncEl.className = kind || '';
+  syncEl.innerHTML = esc(text) + (kind === 'err' ? ' <button id="syncRetry">Réessayer</button>' : '');
+  if (kind === 'ok') setTimeout(() => { if (syncEl.className === 'ok') syncEl.className = 'hide'; }, 2200);
 }
-let addQ = Promise.resolve();
-const queued = (fn) => { const p = addQ.then(fn); addQ = p.catch(() => {}); return p; };
-const addCards = (set, c, vars) => queued(async () => {
+syncEl.addEventListener('click', (e) => { if (e.target.id === 'syncRetry') flush(); });
+let flushT = null, flushing = null;
+function scheduleFlush(ms = 1800) {
+  clearTimeout(flushT);
+  const n = outbox.n;
+  syncMsg(n + ' modification' + (n > 1 ? 's' : '') + ' à envoyer…');
+  flushT = setTimeout(flush, ms);
+}
+async function flush() {
+  clearTimeout(flushT);
+  if (flushing) { await flushing; if (!outboxEmpty()) return flush(); return; }
+  if (outboxEmpty() || !token) return;
+  flushing = (async () => {
+    const snap = JSON.parse(JSON.stringify(outbox));
+    syncMsg('Envoi de ' + snap.n + ' modification' + (snap.n > 1 ? 's' : '') + '…');
+    for (let n = 0; ; n++) {
+      try {
+        const head = (await gh('/git/ref/heads/main')).object.sha;
+        const base = (await gh('/git/commits/' + head)).tree.sha;
+        const mf = await gh('/contents/data/manifest.json?ref=' + head);
+        const man = JSON.parse(atob(mf.content.replace(/\n/g, '')));
+        const gone = snap.manDel.filter((id) => man.items.includes(id));
+        man.items = [...man.items.filter((id) => !snap.manDel.includes(id)), ...snap.manAdd.filter((id) => !man.items.includes(id))];
+        const tree = [
+          ...Object.entries(snap.puts).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })),
+          { path: 'data/manifest.json', mode: '100644', type: 'blob', content: JSON.stringify(man, null, 1) + '\n' },
+          ...gone.map((id) => ({ path: 'data/items/' + id + '.json', mode: '100644', type: 'blob', sha: null })),
+        ];
+        const t = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base, tree }) });
+        const add = snap.manAdd.length, del = snap.manDel.length;
+        const msg = [add ? 'Ajoute ' + add + ' carte' + (add > 1 ? 's' : '') : '', del ? 'retire ' + del + ' carte' + (del > 1 ? 's' : '') : ''].filter(Boolean).join(', ') || 'Mise à jour';
+        const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: msg.charAt(0).toUpperCase() + msg.slice(1) + ' depuis l’app', tree: t.sha, parents: [head] }) });
+        await gh('/git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) });
+        break;
+      } catch (e) {
+        if (!/409|422/.test(e.message) || n >= 3) throw e;   // quelqu'un a poussé entre-temps : on recommence sur la nouvelle version
+        await new Promise((ok) => setTimeout(ok, 1200 * (n + 1)));
+      }
+    }
+    // on retire de la file ce qui vient de partir (de nouveaux taps ont pu s'ajouter pendant l'envoi)
+    for (const [p2, c2] of Object.entries(snap.puts)) { if (outbox.puts[p2] === c2) delete outbox.puts[p2]; delete shas[p2]; }
+    outbox.manAdd = outbox.manAdd.filter((id) => !snap.manAdd.includes(id));
+    outbox.manDel = outbox.manDel.filter((id) => !snap.manDel.includes(id));
+    outbox.n = Math.max(0, outbox.n - snap.n); if (outboxEmpty()) outbox.n = 0;
+    delete shas['data/manifest.json'];
+    saveOutbox();
+  })();
+  try { await flushing; flushing = null; if (!outboxEmpty()) scheduleFlush(300); else syncMsg('Enregistré sur GitHub ✓', 'ok'); }
+  catch (e) { flushing = null; syncMsg('Envoi en échec (' + e.message + ').', 'err'); }
+}
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !outboxEmpty()) flush(); });
+const addCards = async (set, c, vars) => {
   const day = new Date().toLocaleDateString('sv-SE'), news = [];
   for (const v of vars) {
     const it = { id: hex16(), kind: 'carte', name: c.n, localId: c.l, setCode: set.code, setName: set.name, tcgdexId: set.id + '-' + c.l, lang: 'Français', condition: 'Near Mint', quantity: 1, addedAt: day, photos: [], updatedAt: Date.now() };
@@ -1751,26 +1801,31 @@ const addCards = (set, c, vars) => queued(async () => {
     if (set.official) it.setTotal = set.official;
     if (c.cm) it.cardmarketId = String(c.cm);
     it.images = [...(set.code ? ['https://pokecardex-scans.b-cdn.net/sets/' + set.code + '/FR/' + c.l + '.jpg?class=hd'] : []), ...(c.tp ? ['https://tcgplayer-cdn.tcgplayer.com/product/' + c.tp + '_in_1000x1000.jpg'] : [])];
-    const box = await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(it)));
-    await putFile('data/items/' + it.id + '.json', box, 'Ajoute une carte depuis la liste des extensions');
-    try { localStorage.setItem('pend:' + it.id, JSON.stringify(box)); } catch (e) {}
+    const box = JSON.stringify(await Vault.seal(keys, new TextEncoder().encode(JSON.stringify(it))));
+    try { localStorage.setItem('pend:' + it.id, box); } catch (e) {}
+    outbox.puts['data/items/' + it.id + '.json'] = box; outbox.manAdd.push(it.id); outbox.n++;
     news.push(it);
   }
-  await editManifest((l) => [...l, ...news.map((i) => i.id).filter((id) => !l.includes(id))], 'Ajoute ' + news.length + ' carte' + (news.length > 1 ? 's' : '') + ' au manifeste');
+  saveOutbox();
   const pm = pendMan(); pm.add.push(...news.map((i) => ({ id: i.id, t: Date.now() }))); savePendMan(pm);
   const pos = items.reduce((m, i) => Math.max(m, i._pos ?? 0), 0);
   news.forEach((it, n) => { it._pos = pos + 1 + n; items.push(it); });
   render();
   news.forEach((it) => resolve(it).then(render));
-});
-const removeItem = (id) => queued(async () => {
-  await editManifest((l) => l.filter((x) => x !== id), 'Retire une carte de la collection');
-  const pm = pendMan(); pm.add = pm.add.filter((x) => x.id !== id); pm.del.push({ id, t: Date.now() }); savePendMan(pm);
+  scheduleFlush();
+};
+const removeItem = async (id) => {
+  const path = 'data/items/' + id + '.json', unsent = outbox.manAdd.includes(id);
+  if (unsent) {   // pas encore envoyée : on annule simplement l'ajout
+    outbox.manAdd = outbox.manAdd.filter((x) => x !== id); delete outbox.puts[path]; outbox.n = Math.max(0, outbox.n - 1);
+  } else { outbox.manDel.push(id); delete outbox.puts[path]; outbox.n++; }
+  saveOutbox();
+  const pm = pendMan(); pm.add = pm.add.filter((x) => x.id !== id); if (!unsent) pm.del.push({ id, t: Date.now() }); savePendMan(pm);
   try { localStorage.removeItem('pend:' + id); } catch (e) {}
-  delFile('data/items/' + id + '.json', 'Supprime la fiche retirée').catch(() => {});
   items = items.filter((i) => i.id !== id);
   render();
-});
+  if (outboxEmpty()) { outbox.n = 0; saveOutbox(); syncMsg('Ajout annulé', 'ok'); } else scheduleFlush();
+};
 
 init();
 }
