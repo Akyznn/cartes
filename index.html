@@ -314,7 +314,7 @@ const API = 'https://api.tcgdex.net/v2/fr';
 const td = new TextDecoder();
 let pk8 = null, ownerPw = null, guest = false, keys = null, priv = null, items = [], tab = 'tout', q = '', token = null, fSet = '', fRar = '', sortBy = 'cote';
 const REPO = 'Akyznn/cartes';
-const APP_VERSION = '202612191401'; // mis à jour à chaque nouvelle version, comme version.json
+const APP_VERSION = '202612230842'; // mis à jour à chaque nouvelle version, comme version.json
 const cards = {};
 let hideCom = true; try { hideCom = localStorage.getItem('hideCom') !== '0'; } catch (e) {}
 
@@ -698,7 +698,8 @@ async function openDetail(id) {
     '<div class="stack"><button class="pri" id="shareOne" type="button">Partager ' + (isCard ? 'cette carte' : 'ce produit') + '</button><span class="mute" id="shareMsg" style="font-size:13px">Lien en lecture seule : la fiche, son état et sa cote, sans ton prix payé, tes notes ni le reste de ta collection.</span>' +
       (sides.length && token ? '<label class="chk owner"><input type="checkbox" id="shareScan"' + '' + '> Joindre mon scan au lien</label>' : '') + '</div>' +
     (isCard ? '<div class="stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="mkLabel">Créer une étiquette</button>' +
-      '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a></div>' +
+      '<a id="nfc" class="btnlink" href="' + esc('nfchelper://write?url=' + encodeURIComponent(cardPageUrl(it))) + '">Écrire sur un tag NFC</a>' +
+      '<button id="cpInfo" type="button">Copier les infos</button><button id="cpQr" type="button">Copier le QR (SVG)</button></div><span class="mute" id="cpMsg" role="status" style="font-size:13px"></span>' +
       '<p class="mute" style="margin:0;font-size:13px">Le tag NFC ouvre la même fiche publique que le QR code de l’étiquette. Il faut l’app gratuite <a href="https://apps.apple.com/app/nfc-helper/id6472720100" target="_blank" rel="noopener">NFC Helper</a>.</p></div>' : '') +
     '<section><h3>COTE CARDMARKET</h3>' + price + '<p style="margin:12px 0 0"><a id="cmLink" href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a></p></section>';
   show($('#detail'), true);
@@ -708,6 +709,8 @@ async function openDetail(id) {
   $('#back').addEventListener('click', closeDetail);
   if (isCard && imgs.length) Holo.attach();
   if (isCard) $('#mkLabel').addEventListener('click', () => makeLabel(current, c));
+  if (isCard) $('#cpInfo').addEventListener('click', () => copyOut(cardInfoText(current, c), 'Infos copiées'));
+  if (isCard) $('#cpQr').addEventListener('click', () => copyOut(qrSvg(cardPageUrl(current)), 'QR copié en SVG : colle-le dans Illustrator'));
   $('#shareOne').addEventListener('click', () => shareOne(it, c));
   $('#codeOne').addEventListener('click', () => codeBox(current));
   if (isCard && c?.id && !c.nameEn && !it.cardmarketUrl && !it.cardmarketId && !it.cmQuery) {
@@ -1310,6 +1313,33 @@ const cardPageUrl = (it, extra = {}) => {
   return new URL('carte.html', location.href).href.split('#')[0] + '#' + encodeURIComponent(it.tcgdexId || cards[it.id]?.id || '') + (m ? '/' + m[1] + '/' + m[2] : '') +
     (Object.keys(ex).length ? '|' + b64u(ex) : '');
 };
+// Texte prêt à coller : nom, extension, numéro, illustrateur
+function cardInfoText(it, c) {
+  const total = c?.set?.cardCount?.official, lid = c?.localId || it.localId || '';
+  const num = lid + (total && !/^[A-Z]/.test(lid) ? '/' + total : '');
+  return [(c?.name || it.name || '').toUpperCase(), c?.set?.name || it.setName || '', num, (c?.illustrator || '').toUpperCase()].join('\n');
+}
+// QR vectoriel : un seul tracé noir, marge de 4 modules, 1 unité = 1 module
+function qrSvg(text) {
+  const q = QR.make(text, 'M'), m = 4, n = q.size + 2 * m;
+  let d = '';
+  for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) {
+    if (!q.dark(r, k) || (k && q.dark(r, k - 1))) continue;
+    let w = 1; while (k + w < q.size && q.dark(r, k + w)) w++;
+    d += 'M' + (k + m) + ' ' + (r + m) + 'h' + w + 'v1h-' + w + 'z';
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + ' ' + n + '" width="' + n * 10 + '" height="' + n * 10 + '" shape-rendering="crispEdges"><rect width="' + n + '" height="' + n + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+async function copyOut(text, ok) {
+  const msg = $('#cpMsg');
+  try { await navigator.clipboard.writeText(text); msg.textContent = ok + ' ✓'; }
+  catch (e) {
+    // repli si le presse-papiers est refusé
+    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(t); t.select(); const done = document.execCommand('copy'); t.remove();
+    msg.textContent = done ? ok + ' ✓' : 'Copie impossible ici.';
+  }
+}
 async function makeLabel(it, c) {
   const btn = $('#mkLabel'); btn.disabled = true; btn.textContent = 'Création…';
   try {
